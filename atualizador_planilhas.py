@@ -145,9 +145,9 @@ def tratar_planilha(df):
 if not st.session_state.logado:
     _, col_l, _ = st.columns([1, 1.5, 1])
     with col_l:
-        if os.path.exists("logo.png"):
+        if os.path.exists("logo_grs.png"):
             _, c_img, _ = st.columns([1.2, 1, 1.2])
-            c_img.image("logo.png", use_container_width=True)
+            c_img.image("logo_grs.png", use_container_width=True)
         st.markdown(f'<div class="login-card"><div class="login-title">💡 {TITULO}</div><div class="login-sub">{SUBTITULO}</div></div>', unsafe_allow_html=True)
         with st.form("login"):
             u = st.text_input("Usuário")
