@@ -1,98 +1,129 @@
-import os
-import subprocess
-import sys
+import streamlit as st
 import pandas as pd
+import io
 
+# Configuração da página
+st.set_page_config(
+    page_title="Atualizador de Planilhas - Telegestão",
+    page_icon="💡",
+    layout="centered"
+)
 
-def auto_atualizar_via_git():
-    """Verifica se há novidades no repositório Git e reinicia o script se atualizar."""
-    print("Verificando atualizações do código no Git...")
-    try:
-        # 1. Busca atualizações no servidor sem alterar os arquivos locais ainda
-        subprocess.run(
-            ["git", "fetch"],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-
-        # 2. Compara o commit local (HEAD) com o remoto (@{u})
-        local = subprocess.check_output(["git", "rev-parse", "HEAD"]).strip()
-        remoto = subprocess.check_output(["git", "rev-parse", "@{u}"]).strip()
-
-        if local != remoto:
-            print("Nova versão encontrada! Baixando atualizações...")
-            subprocess.run(["git", "pull"], check=True)
-            print("Código atualizado! Reiniciando o programa...\n")
-
-            # 3. Reinicia o próprio script Python já com o código novo
-            os.execv(sys.executable, ["python"] + sys.argv)
-        else:
-            print("O código já está na versão mais recente.\n")
-
-    except Exception as e:
-        print(
-            f"Aviso: Não foi possível verificar o Git (rodando versão local). Erro: {e}\n"
-        )
-
-
-def processar_planilha(arquivo_entrada, arquivo_saida):
-    """Faz o cruzamento das séries e atualiza as colunas correspondentes."""
-    if not os.path.exists(arquivo_entrada):
-        print(f"Arquivo '{arquivo_entrada}' não encontrado na pasta.")
-        return
-
-    print(f"Processando '{arquivo_entrada}'...")
-    df = (
-        pd.read_csv(arquivo_entrada, dtype=str)
-        if arquivo_entrada.endswith(".csv")
-        else pd.read_excel(arquivo_entrada, dtype=str)
-    )
-
-    # Limpa espaços em branco
-    df.columns = df.columns.str.strip()
-    df["Numero de Serie Atual"] = df["Numero de Serie Atual"].str.strip()
-    df["Numero de Serie Atual_N"] = df["Numero de Serie Atual_N"].str.strip()
-    df["horario"] = df["horario"].str.strip()
-
-    # Mapeia os dados da tabela da esquerda pelo Número de Série
-    base_busca = df.dropna(subset=["Numero de Serie Atual"])
-    mapa_horario = base_busca.set_index("Numero de Serie Atual")[
-        "horario"
-    ].to_dict()
-    mapa_referencia = base_busca.set_index("Numero de Serie Atual")[
-        "Referencia"
-    ].to_dict()
-    mapa_linha = {
-        serie: f"Linha {idx + 2}"
-        for idx, serie in df["Numero de Serie Atual"].dropna().items()
+# Estilo visual escuro (similar ao modelo)
+st.markdown("""
+    <style>
+    .stApp {
+        background-color: #0e1117;
+        color: #ffffff;
     }
+    .login-box {
+        background-color: #161b22;
+        padding: 25px;
+        border-radius: 10px;
+        border: 1px solid #30363d;
+        text-align: center;
+        margin-bottom: 20px;
+    }
+    </style>
+""", unsafe_allow_html=True)
 
-    # Preenche as colunas correspondentes da direita
-    df["Horario (Correspondente)"] = (
-        df["Numero de Serie Atual_N"]
-        .map(mapa_horario)
-        .fillna("Não encontrado")
-    )
-    df["Serie na Coluna E"] = (
-        df["Numero de Serie Atual_N"].map(mapa_linha).fillna("")
-    )
-    df["Referencia (Correspondente)"] = (
-        df["Numero de Serie Atual_N"].map(mapa_referencia).fillna("")
-    )
+# Controle de sessão para o Login
+if "logado" not in st.session_state:
+    st.session_state.logado = False
 
-    # Salva o resultado
-    if arquivo_saida.endswith(".csv"):
-        df.to_csv(arquivo_saida, index=False, encoding="utf-8-sig")
+def verificar_login(usuario, senha):
+    # Defina aqui os usuários e senhas permitidos
+    usuarios_validos = {
+        "admin": "1234",
+        "wallyson.lima": "manaus2026"
+    }
+    if usuario in usuarios_validos and usuarios_validos[usuario] == senha:
+        st.session_state.logado = True
+        st.session_state.usuario_atual = usuario
+        st.rerun()
     else:
-        df.to_excel(arquivo_saida, index=False)
+        st.error("Usuário ou senha incorretos.")
 
-    print(f"Concluído! Planilha salva em: {arquivo_saida}")
+# --- TELA DE LOGIN ---
+if not st.session_state.logado:
+    st.markdown("""
+        <div class="login-box">
+            <h2>💡 ATUALIZADOR DE PLANILHAS</h2>
+            <p style="color: #8b949e;">Acesso Restrito • Sistema de Telegestão</p>
+        </div>
+    """, unsafe_allow_html=True)
 
+    with st.form("form_login"):
+        user = st.text_input("Usuário", placeholder="Digite seu usuário")
+        pwd = st.text_input("Senha", type="password", placeholder="Digite sua senha")
+        btn_entrar = st.form_submit_button("Entrar", use_container_width=True)
+        
+        if btn_entrar:
+            verificar_login(user, pwd)
 
-if __name__ == "__main__":
-    # Passo 1: Atualiza o próprio script se houver commit novo no Git
-    auto_atualizar_via_git()
+# --- TELA PRINCIPAL (APÓS LOGIN) ---
+else:
+    col1, col2 = st.columns([4, 1])
+    with col1:
+        st.title("💡 Atualizador Automático")
+        st.caption(f"Conectado como: **{st.session_state.usuario_atual}**")
+    with col2:
+        if st.button("Sair"):
+            st.session_state.logado = False
+            st.rerun()
 
-    # Passo 2: Executa a tarefa nas planilhas
-    processar_planilha("planilha_bruta.csv", "planilha_atualizada.xlsx")
+    st.divider()
+
+    # Upload do arquivo
+    arquivo = st.file_uploader(
+        "Envie a planilha bruta (.csv ou .xlsx)", 
+        type=["csv", "xlsx"]
+    )
+
+    if arquivo is not None:
+        try:
+            # Lê o arquivo enviado
+            if arquivo.name.endswith(".csv"):
+                df = pd.read_csv(arquivo, dtype=str)
+            else:
+                df = pd.read_excel(arquivo, dtype=str)
+
+            # Limpeza e cruzamento dos dados
+            df.columns = df.columns.str.strip()
+            df["Numero de Serie Atual"] = df["Numero de Serie Atual"].str.strip()
+            df["Numero de Serie Atual_N"] = df["Numero de Serie Atual_N"].str.strip()
+            df["horario"] = df["horario"].str.strip()
+
+            base_busca = df.dropna(subset=["Numero de Serie Atual"])
+            mapa_horario = base_busca.set_index("Numero de Serie Atual")["horario"].to_dict()
+            mapa_referencia = base_busca.set_index("Numero de Serie Atual")["Referencia"].to_dict()
+            mapa_linha = {
+                serie: f"Linha {idx + 2}"
+                for idx, serie in df["Numero de Serie Atual"].dropna().items()
+            }
+
+            # Preenche as colunas correspondentes
+            df["Horario (Correspondente)"] = df["Numero de Serie Atual_N"].map(mapa_horario).fillna("Não encontrado")
+            df["Serie na Coluna E"] = df["Numero de Serie Atual_N"].map(mapa_linha).fillna("")
+            df["Referencia (Correspondente)"] = df["Numero de Serie Atual_N"].map(mapa_referencia).fillna("")
+
+            st.success("Planilha processada com sucesso!")
+            
+            # Mostra uma prévia na tela
+            st.dataframe(df.head(15), use_container_width=True)
+
+            # Prepara o arquivo Excel para download
+            buffer = io.BytesIO()
+            with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+                df.to_excel(writer, index=False, sheet_name="Atualizado")
+
+            st.download_button(
+                label="📥 Baixar Planilha Atualizada (.xlsx)",
+                data=buffer.getvalue(),
+                file_name=f"atualizado_{arquivo.name.split('.')[0]}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True
+            )
+
+        except Exception as e:
+            st.error(f"Erro ao processar a planilha. Verifique se as colunas estão corretas. Detalhe: {e}")
