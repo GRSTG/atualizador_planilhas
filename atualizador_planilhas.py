@@ -173,7 +173,7 @@ else:
                 df_ok = tratar_planilha(df_raw)
                 nome = os.path.splitext(arq.name)[0]
                 df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
-                st.success(f"✅ Planilha '{nome}' tratada ({len(df_ok.columns)} colunas, {len(df_ok)} linhas) e salva!")
+                st.success(f"✅Tudo certo! A planilha '{nome_planilha}' foi salva ({linhas} linhas e {colunas} colunas).")
             except Exception as e:
                 st.error(f"Erro ao ler o arquivo: {e}")
 
