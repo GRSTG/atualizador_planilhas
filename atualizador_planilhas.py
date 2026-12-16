@@ -87,6 +87,8 @@ st.markdown("""
 
 if "logado" not in st.session_state:
     st.session_state.logado = False
+if "uploader_key" not in st.session_state:
+    st.session_state.uploader_key = 0
 
 def verificar_login(usuario, senha):
     usuario_limpo = usuario.strip()
@@ -110,13 +112,11 @@ def padronizar_e_processar(df_bruto):
         "Concentrador", "Ativo", "Modelo da Lampada", "Divisao"
     ]
 
-    # Se a planilha tiver apenas as 12 colunas padrão (A até L)
     if len(df.columns) < 14:
         df = df.iloc[:, :12]
         df.columns = colunas_12
         return df
 
-    # Se a planilha tiver 14 ou mais colunas, faz também o cruzamento completo (A até Q)
     colunas_17 = colunas_12 + [
         "Referencia Antiga", "Numero de Serie Atual_N",
         "Horario (Correspondente)", "Serie na Coluna E", "Referencia (Correspondente)"
@@ -201,7 +201,8 @@ else:
     with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=True):
         arquivo = st.file_uploader(
             "Envie a planilha bruta (.csv ou .xlsx) — ela será padronizada e salva automaticamente:",
-            type=["csv", "xlsx"]
+            type=["csv", "xlsx"],
+            key=f"uploader_{st.session_state.uploader_key}"
         )
 
         if arquivo is not None:
@@ -252,7 +253,10 @@ else:
             st.write("")
             st.write("")
             if st.button("🗑️ Excluir", use_container_width=True, help="Remove esta planilha salva"):
-                os.remove(os.path.join(PASTA_SALVOS, arquivo_selecionado))
+                caminho_remover = os.path.join(PASTA_SALVOS, arquivo_selecionado)
+                if os.path.exists(caminho_remover):
+                    os.remove(caminho_remover)
+                st.session_state.uploader_key += 1
                 st.rerun()
 
         caminho_atual = os.path.join(PASTA_SALVOS, arquivo_selecionado)
@@ -265,6 +269,3 @@ else:
                 axis=1
             )
             df_filtrado = df_exibir[mascara]
-            st.caption(f"🔎 Exibindo **{len(df_filtrado)}** de **{len(df_exibir)}** registros encontrados para **'{termo_pesquisa}'**.")
-        else:
-            df_filtrado = df_exibir
