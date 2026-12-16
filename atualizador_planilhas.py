@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import io
 import os
+from datetime import datetime
 
 # ==============================================================================
 # ⚙️ CONFIGURAÇÕES PERSONALIZADAS
@@ -9,6 +10,7 @@ import os
 TITULO_SISTEMA = "ATUALIZAÇÃO DE CADASTRO E GEORREFERENCIAMENTO DOS PONTOS DE TELEGESTÃO"
 SUBTITULO_SISTEMA = "Acesso Restrito • Desenvolvido por GRS Soluções"
 ARQUIVO_LOGO = "logo.png"
+PASTA_SALVOS = "planilhas_salvas"  # Pasta onde as planilhas anexadas ficam guardadas
 
 USUARIOS_CADASTRADOS = {
     "admin": "admin123",
@@ -17,12 +19,14 @@ USUARIOS_CADASTRADOS = {
 }
 # ==============================================================================
 
-# 'layout="wide"' faz a tabela ocupar toda a largura da tela!
 st.set_page_config(
     page_title="Atualização e Georreferenciamento - Telegestão",
     page_icon="💡",
     layout="wide"
 )
+
+# Garante que a pasta de armazenamento exista
+os.makedirs(PASTA_SALVOS, exist_ok=True)
 
 st.markdown("""
     <style>
@@ -60,14 +64,14 @@ st.markdown("""
         border: 1px solid #334155 !important;
         border-radius: 8px !important;
     }
-    .stButton > button, div[data-testid="stFormSubmitButton"] > button {
+    .stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button {
         background-color: #2563eb !important;
         color: #ffffff !important;
         border: none !important;
         font-weight: 600 !important;
         border-radius: 8px !important;
     }
-    .stButton > button:hover, div[data-testid="stFormSubmitButton"] > button:hover {
+    .stButton > button:hover, div[data-testid="stFormSubmitButton"] > button:hover, div[data-testid="stDownloadButton"] > button:hover {
         background-color: #1d4ed8 !important;
     }
     </style>
@@ -85,8 +89,63 @@ def verificar_login(usuario, senha):
     else:
         st.error("❌ Usuário ou senha incorretos.")
 
+def padronizar_e_processar(df_bruto):
+    """Organiza as colunas no padrão oficial e executa o cruzamento dos dados."""
+    df = df_bruto.copy()
+
+    # Limpa valores nulos ('nan', 'None', etc.) para texto vazio
+    for col in df.columns:
+        df[col] = df[col].astype(str).str.strip()
+        df[col] = df[col].replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
+
+    # Colunas padrão esperadas (A até Q = 17 colunas)
+    colunas_padrao = [
+        "Usuario", "Operacao", "Data", "horario", "Numero de Serie Atual",
+        "Numero de Serie Anterior", "Referencia", "Referencia do Local",
+        "Concentrador", "Ativo", "Modelo da Lampada", "Divisao",
+        "Referencia Antiga", "Numero de Serie Atual_N",
+        "Horario (Correspondente)", "Serie na Coluna E", "Referencia (Correspondente)"
+    ]
+
+    # Garante que a tabela tenha exatamente 17 colunas na ordem padrão
+    while len(df.columns) < 17:
+        df[f"Coluna_Extra_{len(df.columns)}"] = ""
+    df = df.iloc[:, :17]
+    df.columns = colunas_padrao
+
+    # Cria o mapa de correspondência baseado na Coluna E (Numero de Serie Atual)
+    mapa_horario = {}
+    mapa_referencia = {}
+    mapa_linha = {}
+
+    for idx in range(len(df)):
+        serie = df.loc[idx, "Numero de Serie Atual"]
+        if serie != "":
+            mapa_horario[serie] = df.loc[idx, "horario"]
+            mapa_referencia[serie] = df.loc[idx, "Referencia"]
+            mapa_linha[serie] = f"Linha {idx + 2}"
+
+    # Preenche as colunas O, P e Q com base na Coluna N (Numero de Serie Atual_N)
+    for idx in range(len(df)):
+        s_busca = df.loc[idx, "Numero de Serie Atual_N"]
+        if s_busca != "":
+            if s_busca in mapa_horario:
+                df.loc[idx, "Horario (Correspondente)"] = mapa_horario[s_busca]
+                df.loc[idx, "Serie na Coluna E"] = mapa_linha[s_busca]
+                df.loc[idx, "Referencia (Correspondente)"] = mapa_referencia[s_busca]
+            else:
+                df.loc[idx, "Horario (Correspondente)"] = "Não encontrado"
+                df.loc[idx, "Serie na Coluna E"] = ""
+                df.loc[idx, "Referencia (Correspondente)"] = ""
+        else:
+            df.loc[idx, "Horario (Correspondente)"] = ""
+            df.loc[idx, "Serie na Coluna E"] = ""
+            df.loc[idx, "Referencia (Correspondente)"] = ""
+
+    return df
+
 # ==============================================================================
-# 🔒 TELA DE LOGIN (Mantida centralizada mesmo no modo tela cheia)
+# 🔒 TELA DE LOGIN
 # ==============================================================================
 if not st.session_state.logado:
     _, col_login, _ = st.columns([1, 1.5, 1])
@@ -112,7 +171,7 @@ if not st.session_state.logado:
                 verificar_login(user, pwd)
 
 # ==============================================================================
-# 📊 TELA PRINCIPAL DO SISTEMA (LARGURA TOTAL DA TELA)
+# 📊 TELA PRINCIPAL DO SISTEMA
 # ==============================================================================
 else:
     col1, col2 = st.columns([6, 1])
@@ -126,77 +185,76 @@ else:
 
     st.divider()
 
-    arquivo = st.file_uploader(
-        "Selecione a planilha bruta (.csv ou .xlsx)", 
-        type=["csv", "xlsx"]
+    # --- ÁREA DE ANEXAR NOVA PLANILHA ---
+    with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=True):
+        arquivo = st.file_uploader(
+            "Envie a planilha bruta (.csv ou .xlsx) — ela será padronizada e salva automaticamente na ferramenta:",
+            type=["csv", "xlsx"]
+        )
+
+        if arquivo is not None:
+            try:
+                if arquivo.name.endswith(".csv"):
+                    df_lido = pd.read_csv(arquivo, dtype=str)
+                else:
+                    df_lido = pd.read_excel(arquivo, dtype=str)
+
+                if len(df_lido.columns) < 14:
+                    st.error(f"A planilha precisa ter pelo menos 14 colunas (até a coluna N). Ela tem apenas {len(df_lido.columns)}.")
+                else:
+                    df_tratado = padronizar_e_processar(df_lido)
+                    
+                    # Salva a planilha tratada dentro da ferramenta
+                    nome_limpo = os.path.splitext(arquivo.name)[0]
+                    caminho_salvo = os.path.join(PASTA_SALVOS, f"{nome_limpo}.csv")
+                    df_tratado.to_csv(caminho_salvo, index=False, encoding="utf-8-sig")
+                    st.success(f"✅ Planilha **'{nome_limpo}'** padronizada e salva na ferramenta!")
+
+            except Exception as e:
+                st.error(f"Erro ao processar o arquivo: {e}")
+
+    st.divider()
+
+    # --- ÁREA DE CONSULTA, PESQUISA E DOWNLOAD DAS PLANILHAS ANEXADAS ---
+    arquivos_disponiveis = sorted(
+        [f for f in os.listdir(PASTA_SALVOS) if f.endswith(".csv")],
+        key=lambda x: os.path.getmtime(os.path.join(PASTA_SALVOS, x)),
+        reverse=True
     )
 
-    if arquivo is not None:
-        try:
-            if arquivo.name.endswith(".csv"):
-                df = pd.read_csv(arquivo, dtype=str)
-            else:
-                df = pd.read_excel(arquivo, dtype=str)
+    if not arquivos_disponiveis:
+        st.info("📂 Nenhuma planilha anexada ainda. Use a caixa acima para enviar a primeira planilha.")
+    else:
+        col_sel, col_busca, col_del = st.columns([3, 4, 1])
 
-            if len(df.columns) < 14:
-                st.error(f"A planilha precisa ter pelo menos 14 colunas (até a coluna N). Ela tem apenas {len(df.columns)}.")
-            else:
-                col_horario = df.iloc[:, 3].astype(str).str.strip()
-                col_serie_base = df.iloc[:, 4].astype(str).str.strip()
-                col_referencia = df.iloc[:, 6].astype(str).str.strip()
-                col_serie_busca = df.iloc[:, 13].astype(str).str.strip()
+        with col_sel:
+            arquivo_selecionado = st.selectbox(
+                "📁 Planilhas anexadas na ferramenta:",
+                arquivos_disponiveis,
+                format_func=lambda x: x.replace(".csv", "")
+            )
 
-                mapa_horario = {}
-                mapa_referencia = {}
-                mapa_linha = {}
+        with col_busca:
+            termo_pesquisa = st.text_input(
+                "🔍 Pesquisar na planilha:",
+                placeholder="Digite Número de Série, Referência, Concentrador, Horário..."
+            )
 
-                for idx in range(len(df)):
-                    serie = col_serie_base.iloc[idx]
-                    if serie and serie.lower() != "nan":
-                        mapa_horario[serie] = col_horario.iloc[idx]
-                        mapa_referencia[serie] = col_referencia.iloc[idx]
-                        mapa_linha[serie] = f"Linha {idx + 2}"
+        with col_del:
+            st.write("")
+            st.write("")
+            if st.button("🗑️ Excluir", use_container_width=True, help="Remove esta planilha salva"):
+                os.remove(os.path.join(PASTA_SALVOS, arquivo_selecionado))
+                st.rerun()
 
-                res_horario = []
-                res_linha = []
-                res_ref = []
+        # Carrega a planilha selecionada
+        caminho_atual = os.path.join(PASTA_SALVOS, arquivo_selecionado)
+        df_exibir = pd.read_csv(caminho_atual, dtype=str).fillna("")
 
-                for idx in range(len(df)):
-                    s_busca = col_serie_busca.iloc[idx]
-                    if s_busca and s_busca.lower() != "nan":
-                        if s_busca in mapa_horario:
-                            res_horario.append(mapa_horario[s_busca])
-                            res_linha.append(mapa_linha[s_busca])
-                            res_ref.append(mapa_referencia[s_busca])
-                        else:
-                            res_horario.append("Não encontrado")
-                            res_linha.append("")
-                            res_ref.append("")
-                    else:
-                        res_horario.append("")
-                        res_linha.append("")
-                        res_ref.append("")
-
-                df["Horario (Correspondente)"] = res_horario
-                df["Serie na Coluna E"] = res_linha
-                df["Referencia (Correspondente)"] = res_ref
-
-                st.success(f"✅ Planilha processada com sucesso! ({len(df)} linhas carregadas)")
-                
-                # Mostra todas as linhas e ocupa toda a largura da tela
-                st.dataframe(df, use_container_width=True, height=500)
-
-                buffer = io.BytesIO()
-                with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-                    df.to_excel(writer, index=False, sheet_name="Atualizado")
-
-                st.download_button(
-                    label="📥 Baixar Planilha Atualizada (.xlsx)",
-                    data=buffer.getvalue(),
-                    file_name=f"atualizado_{arquivo.name.split('.')[0]}.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True
-                )
-
-        except Exception as e:
-            st.error(f"Erro inesperado ao processar o arquivo: {e}")
+        # Aplica o filtro da barra de pesquisa em todas as colunas
+        if termo_pesquisa.strip() != "":
+            termo = termo_pesquisa.strip().lower()
+            mascara = df_exibir.apply(
+                lambda linha: linha.astype(str).str.lower().str.contains(termo, regex=False).any(),
+                axis=1
+            )
