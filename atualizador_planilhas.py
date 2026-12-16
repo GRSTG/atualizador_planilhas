@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import io, os
 
-TITULO = "ATUALIZAÇÃO DE CADASTRO DOS PONTOS DE TELEGESTÃO"
+TITULO = "ATUALIZAÇÃO DE CADASTRO E GEORREFERENCIAMENTO DOS PONTOS DE TELEGESTÃO"
 SUBTITULO = "Acesso Restrito • Desenvolvido por GRS Soluções"
 PASTA = "planilhas_salvas"
 USUARIOS = {"admin": "admin123", "wallyson.lima": "manaus2026", "operador": "grs2026"}
@@ -26,28 +26,46 @@ label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 6
 if "logado" not in st.session_state: st.session_state.logado = False
 if "up_key" not in st.session_state: st.session_state.up_key = 0
 
+def ler_arquivo_flexivel(arq):
+    if arq.name.lower().endswith(".csv"):
+        conteudo = arq.getvalue()
+        for enc in ["utf-8-sig", "utf-8", "latin1", "cp1252"]:
+            try:
+                texto = conteudo.decode(enc)
+                return pd.read_csv(io.StringIO(texto), sep=None, engine="python", dtype=str)
+            except Exception:
+                continue
+        return pd.read_csv(arq, dtype=str)
+    return pd.read_excel(arq, dtype=str)
+
 def tratar_planilha(df):
     df = df.copy()
+    df.columns = [str(c).strip() for c in df.columns]
     for c in df.columns:
         df[c] = df[c].astype(str).str.strip().replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
 
-    # Garante as 12 colunas exatas da sua planilha padrão (A até L)
+    # Remove colunas totalmente vazias sem nome (ex: Unnamed: 15)
+    df = df.loc[:, ~(df.columns.str.startswith("Unnamed") & (df == "").all())]
+
     colunas_oficiais = [
-        "Usuario",
-        "Operacao",
-        "Data",
-        "horario",
-        "Numero de Serie Atual",
-        "Referencia",
-        "Referencia do Local",
-        "Concentrador",
-        "Ativo",
-        "Modelo da Lampada",
-        "Referencia Antiga",
-        "Numero de Serie Pareado"
+        "Usuario", "Operacao", "Data", "horario", "Numero de Serie Atual",
+        "Referencia", "Referencia do Local", "Concentrador", "Ativo",
+        "Modelo da Lampada", "Referencia Antiga", "Numero de Serie Pareado"
     ]
-    df = df.iloc[:, :12]
-    df.columns = colunas_oficiais
+
+    # Se tiver 12 ou mais colunas:
+    if len(df.columns) >= 12:
+        # Remove 'Numero de Serie Anterior' apenas se estiver 100% vazia
+        if "Numero de Serie Anterior" in df.columns and (df["Numero de Serie Anterior"] == "").all():
+            df = df.drop(columns=["Numero de Serie Anterior"])
+
+        if len(df.columns) >= 12:
+            # Padroniza os nomes das 12 primeiras colunas e MANTÉM todas as colunas extras (>12)
+            novas_colunas = colunas_oficiais + list(df.columns[12:])
+            df.columns = novas_colunas
+            return df
+
+    # Se tiver menos de 12 colunas, retorna todas limpas como vieram
     return df
 
 if not st.session_state.logado:
@@ -74,16 +92,16 @@ else:
     st.divider()
 
     with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=True):
-        arq = st.file_uploader("Envie a planilha (.csv ou .xlsx):", type=["csv", "xlsx"], key=f"up_{st.session_state.up_key}")
+        arq = st.file_uploader("Envie qualquer planilha (.csv ou .xlsx):", type=["csv", "xlsx"], key=f"up_{st.session_state.up_key}")
         if arq:
-            df_raw = pd.read_csv(arq, dtype=str) if arq.name.endswith(".csv") else pd.read_excel(arq, dtype=str)
-            if len(df_raw.columns) < 12:
-                st.error(f"A planilha precisa ter pelo menos 12 colunas. Ela tem {len(df_raw.columns)}.")
-            else:
+            try:
+                df_raw = ler_arquivo_flexivel(arq)
                 df_ok = tratar_planilha(df_raw)
                 nome = os.path.splitext(arq.name)[0]
                 df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
-                st.success(f"✅ Planilha '{nome}' padronizada e salva!")
+                st.success(f"✅ Planilha '{nome}' tratada ({len(df_ok.columns)} colunas, {len(df_ok)} linhas) e salva!")
+            except Exception as e:
+                st.error(f"Erro ao ler o arquivo: {e}")
 
     salvos = sorted([f for f in os.listdir(PASTA) if f.endswith(".csv")], key=lambda x: os.path.getmtime(os.path.join(PASTA, x)), reverse=True)
     if not salvos:
@@ -91,7 +109,7 @@ else:
     else:
         cs, cb, cd = st.columns([3, 5, 1])
         sel = cs.selectbox("📁 Planilha selecionada:", salvos, format_func=lambda x: x.replace(".csv", ""))
-        busca = cb.text_input("🔍 Pesquisar Série ou Plaqueta:", placeholder="Digite o número e aperte Enter...")
+        busca = cb.text_input("🔍 Pesquisar Série, Plaqueta ou qualquer dado:", placeholder="Digite e aperte Enter...")
         cd.write("")
         cd.write("")
         if cd.button("🗑️ Excluir", use_container_width=True):
@@ -104,7 +122,7 @@ else:
             t = busca.strip().lower()
             df_show = df_show[df_show.apply(lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(), axis=1)]
 
-        st.caption(f"📋 Exibindo **{len(df_show)}** registros:")
+        st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas):")
         st.dataframe(df_show, use_container_width=True, height=520, hide_index=True)
 
         buf = io.BytesIO()
