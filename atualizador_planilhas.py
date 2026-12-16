@@ -2,7 +2,6 @@ import streamlit as st
 import pandas as pd
 import io
 import os
-from datetime import datetime
 
 # ==============================================================================
 # ⚙️ CONFIGURAÇÕES PERSONALIZADAS
@@ -10,7 +9,7 @@ from datetime import datetime
 TITULO_SISTEMA = "ATUALIZAÇÃO DE CADASTRO E GEORREFERENCIAMENTO DOS PONTOS DE TELEGESTÃO"
 SUBTITULO_SISTEMA = "Acesso Restrito • Desenvolvido por GRS Soluções"
 ARQUIVO_LOGO = "logo.png"
-PASTA_SALVOS = "planilhas_salvas"  # Pasta onde as planilhas anexadas ficam guardadas
+PASTA_SALVOS = "planilhas_salvas"
 
 USUARIOS_CADASTRADOS = {
     "admin": "admin123",
@@ -25,7 +24,6 @@ st.set_page_config(
     layout="wide"
 )
 
-# Garante que a pasta de armazenamento exista
 os.makedirs(PASTA_SALVOS, exist_ok=True)
 
 st.markdown("""
@@ -44,13 +42,24 @@ st.markdown("""
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     }
     .login-title {
-        font-size: 20px;
+        font-size: 19px;
         font-weight: 700;
         color: #ffffff;
         line-height: 1.4;
         margin-bottom: 8px;
     }
     .login-subtitle {
+        font-size: 13px;
+        color: #94a3b8;
+    }
+    /* Título proporcional na tela interna */
+    .header-interno {
+        font-size: 20px;
+        font-weight: 700;
+        color: #ffffff;
+        margin-bottom: 2px;
+    }
+    .sub-interno {
         font-size: 13px;
         color: #94a3b8;
     }
@@ -93,12 +102,10 @@ def padronizar_e_processar(df_bruto):
     """Organiza as colunas no padrão oficial e executa o cruzamento dos dados."""
     df = df_bruto.copy()
 
-    # Limpa valores nulos ('nan', 'None', etc.) para texto vazio
     for col in df.columns:
         df[col] = df[col].astype(str).str.strip()
         df[col] = df[col].replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
 
-    # Colunas padrão esperadas (A até Q = 17 colunas)
     colunas_padrao = [
         "Usuario", "Operacao", "Data", "horario", "Numero de Serie Atual",
         "Numero de Serie Anterior", "Referencia", "Referencia do Local",
@@ -107,13 +114,11 @@ def padronizar_e_processar(df_bruto):
         "Horario (Correspondente)", "Serie na Coluna E", "Referencia (Correspondente)"
     ]
 
-    # Garante que a tabela tenha exatamente 17 colunas na ordem padrão
     while len(df.columns) < 17:
         df[f"Coluna_Extra_{len(df.columns)}"] = ""
     df = df.iloc[:, :17]
     df.columns = colunas_padrao
 
-    # Cria o mapa de correspondência baseado na Coluna E (Numero de Serie Atual)
     mapa_horario = {}
     mapa_referencia = {}
     mapa_linha = {}
@@ -125,7 +130,6 @@ def padronizar_e_processar(df_bruto):
             mapa_referencia[serie] = df.loc[idx, "Referencia"]
             mapa_linha[serie] = f"Linha {idx + 2}"
 
-    # Preenche as colunas O, P e Q com base na Coluna N (Numero de Serie Atual_N)
     for idx in range(len(df)):
         s_busca = df.loc[idx, "Numero de Serie Atual_N"]
         if s_busca != "":
@@ -174,10 +178,10 @@ if not st.session_state.logado:
 # 📊 TELA PRINCIPAL DO SISTEMA
 # ==============================================================================
 else:
-    col1, col2 = st.columns([6, 1])
+    col1, col2 = st.columns([8, 1])
     with col1:
-        st.subheader(f"💡 {TITULO_SISTEMA}")
-        st.caption(f"Usuário conectado: **{st.session_state.usuario_atual}**")
+        st.markdown(f'<div class="header-interno">💡 {TITULO_SISTEMA}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="sub-interno">Usuário conectado: <b>{st.session_state.usuario_atual}</b></div>', unsafe_allow_html=True)
     with col2:
         if st.button("Sair", use_container_width=True):
             st.session_state.logado = False
@@ -186,9 +190,9 @@ else:
     st.divider()
 
     # --- ÁREA DE ANEXAR NOVA PLANILHA ---
-    with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=True):
+    with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=False):
         arquivo = st.file_uploader(
-            "Envie a planilha bruta (.csv ou .xlsx) — ela será padronizada e salva automaticamente na ferramenta:",
+            "Envie a planilha bruta (.csv ou .xlsx) — ela será padronizada e salva automaticamente:",
             type=["csv", "xlsx"]
         )
 
@@ -203,8 +207,6 @@ else:
                     st.error(f"A planilha precisa ter pelo menos 14 colunas (até a coluna N). Ela tem apenas {len(df_lido.columns)}.")
                 else:
                     df_tratado = padronizar_e_processar(df_lido)
-                    
-                    # Salva a planilha tratada dentro da ferramenta
                     nome_limpo = os.path.splitext(arquivo.name)[0]
                     caminho_salvo = os.path.join(PASTA_SALVOS, f"{nome_limpo}.csv")
                     df_tratado.to_csv(caminho_salvo, index=False, encoding="utf-8-sig")
@@ -213,9 +215,7 @@ else:
             except Exception as e:
                 st.error(f"Erro ao processar o arquivo: {e}")
 
-    st.divider()
-
-    # --- ÁREA DE CONSULTA, PESQUISA E DOWNLOAD DAS PLANILHAS ANEXADAS ---
+    # --- ÁREA DE CONSULTA E PESQUISA ---
     arquivos_disponiveis = sorted(
         [f for f in os.listdir(PASTA_SALVOS) if f.endswith(".csv")],
         key=lambda x: os.path.getmtime(os.path.join(PASTA_SALVOS, x)),
@@ -223,21 +223,21 @@ else:
     )
 
     if not arquivos_disponiveis:
-        st.info("📂 Nenhuma planilha anexada ainda. Use a caixa acima para enviar a primeira planilha.")
+        st.info("📂 Nenhuma planilha anexada ainda. Clique em **'➕ Anexar Nova Planilha na Ferramenta'** acima para enviar a primeira.")
     else:
-        col_sel, col_busca, col_del = st.columns([3, 4, 1])
+        col_sel, col_busca, col_del = st.columns([3, 5, 1])
 
         with col_sel:
             arquivo_selecionado = st.selectbox(
-                "📁 Planilhas anexadas na ferramenta:",
+                "📁 Planilha selecionada:",
                 arquivos_disponiveis,
                 format_func=lambda x: x.replace(".csv", "")
             )
 
         with col_busca:
             termo_pesquisa = st.text_input(
-                "🔍 Pesquisar na planilha:",
-                placeholder="Digite Número de Série, Referência, Concentrador, Horário..."
+                "🔍 Pesquisar Número de Série ou Plaqueta (Referência):",
+                placeholder="Ex: 2105491121367 ou 168426 (aperte Enter para filtrar)"
             )
 
         with col_del:
@@ -251,10 +251,14 @@ else:
         caminho_atual = os.path.join(PASTA_SALVOS, arquivo_selecionado)
         df_exibir = pd.read_csv(caminho_atual, dtype=str).fillna("")
 
-        # Aplica o filtro da barra de pesquisa em todas as colunas
+        # Filtra pelos dados internos (Número de Série, Plaqueta/Referência, etc.)
         if termo_pesquisa.strip() != "":
             termo = termo_pesquisa.strip().lower()
             mascara = df_exibir.apply(
                 lambda linha: linha.astype(str).str.lower().str.contains(termo, regex=False).any(),
                 axis=1
             )
+            df_filtrado = df_exibir[mascara]
+            st.caption(f"🔎 Exibindo **{len(df_filtrado)}** de **{len(df_exibir)}** registros encontrados para **'{termo_pesquisa}'**.")
+        else:
+            df_filtrado = df_exibir
