@@ -8,9 +8,8 @@ import os
 # ==============================================================================
 TITULO_SISTEMA = "ATUALIZAÇÃO DE CADASTRO E GEORREFERENCIAMENTO DOS PONTOS DE TELEGESTÃO"
 SUBTITULO_SISTEMA = "Acesso Restrito • Desenvolvido por GRS Soluções"
-ARQUIVO_LOGO = "logo.png"  # Nome exato da imagem que você subiu no GitHub
+ARQUIVO_LOGO = "logo.png"
 
-# Cadastre aqui quantos usuários e senhas quiser ("usuario": "senha")
 USUARIOS_CADASTRADOS = {
     "admin": "admin123",
     "wallyson.lima": "manaus2026",
@@ -24,7 +23,6 @@ st.set_page_config(
     layout="centered"
 )
 
-# Estilo visual escuro com contraste corrigido nos textos e botões
 st.markdown("""
     <style>
     .stApp {
@@ -51,28 +49,25 @@ st.markdown("""
         font-size: 13px;
         color: #94a3b8;
     }
-    /* Corrige a cor dos rótulos "Usuário" e "Senha" para branco */
     label[data-testid="stWidgetLabel"] p {
         color: #f8fafc !important;
         font-weight: 600 !important;
     }
-    /* Estilo dos campos de texto */
     .stTextInput > div > div > input {
         background-color: #1e2530 !important;
         color: #ffffff !important;
         border: 1px solid #334155 !important;
         border-radius: 8px !important;
     }
-    /* Corrige o botão "Entrar" para ficar azul vibrante com texto branco */
-    div[data-testid="stFormSubmitButton"] > button {
+    /* Estilo dos botões (Entrar e Sair) */
+    .stButton > button, div[data-testid="stFormSubmitButton"] > button {
         background-color: #2563eb !important;
         color: #ffffff !important;
         border: none !important;
         font-weight: 600 !important;
-        padding: 10px !important;
         border-radius: 8px !important;
     }
-    div[data-testid="stFormSubmitButton"] > button:hover {
+    .stButton > button:hover, div[data-testid="stFormSubmitButton"] > button:hover {
         background-color: #1d4ed8 !important;
     }
     </style>
@@ -141,37 +136,72 @@ else:
             else:
                 df = pd.read_excel(arquivo, dtype=str)
 
-            df.columns = df.columns.str.strip()
-            df["Numero de Serie Atual"] = df["Numero de Serie Atual"].str.strip()
-            df["Numero de Serie Atual_N"] = df["Numero de Serie Atual_N"].str.strip()
-            df["horario"] = df["horario"].str.strip()
+            # Verifica se a planilha tem pelo menos 14 colunas (até a coluna N)
+            if len(df.columns) < 14:
+                st.error(f"A planilha precisa ter pelo menos 14 colunas (até a coluna N). Ela tem apenas {len(df.columns)}.")
+            else:
+                # Pega os dados pela posição exata das colunas do Excel:
+                # Coluna D (índice 3) = Horário
+                # Coluna E (índice 4) = Número de Série Atual (Base)
+                # Coluna G (índice 6) = Referência
+                # Coluna N (índice 13) = Número de Série a Buscar
+                col_horario = df.iloc[:, 3].astype(str).str.strip()
+                col_serie_base = df.iloc[:, 4].astype(str).str.strip()
+                col_referencia = df.iloc[:, 6].astype(str).str.strip()
+                col_serie_busca = df.iloc[:, 13].astype(str).str.strip()
 
-            base_busca = df.dropna(subset=["Numero de Serie Atual"])
-            mapa_horario = base_busca.set_index("Numero de Serie Atual")["horario"].to_dict()
-            mapa_referencia = base_busca.set_index("Numero de Serie Atual")["Referencia"].to_dict()
-            mapa_linha = {
-                serie: f"Linha {idx + 2}"
-                for idx, serie in df["Numero de Serie Atual"].dropna().items()
-            }
+                # Monta o dicionário de busca ignorando vazios ('nan' ou '')
+                mapa_horario = {}
+                mapa_referencia = {}
+                mapa_linha = {}
 
-            df["Horario (Correspondente)"] = df["Numero de Serie Atual_N"].map(mapa_horario).fillna("Não encontrado")
-            df["Serie na Coluna E"] = df["Numero de Serie Atual_N"].map(mapa_linha).fillna("")
-            df["Referencia (Correspondente)"] = df["Numero de Serie Atual_N"].map(mapa_referencia).fillna("")
+                for idx in range(len(df)):
+                    serie = col_serie_base.iloc[idx]
+                    if serie and serie.lower() != "nan":
+                        mapa_horario[serie] = col_horario.iloc[idx]
+                        mapa_referencia[serie] = col_referencia.iloc[idx]
+                        mapa_linha[serie] = f"Linha {idx + 2}"
 
-            st.success("✅ Planilha atualizada com sucesso!")
-            st.dataframe(df.head(15), use_container_width=True)
+                # Preenche os resultados nas colunas O, P e Q (índices 14, 15, 16) ou cria se não existirem
+                res_horario = []
+                res_linha = []
+                res_ref = []
 
-            buffer = io.BytesIO()
-            with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-                df.to_excel(writer, index=False, sheet_name="Atualizado")
+                for idx in range(len(df)):
+                    s_busca = col_serie_busca.iloc[idx]
+                    if s_busca and s_busca.lower() != "nan":
+                        if s_busca in mapa_horario:
+                            res_horario.append(mapa_horario[s_busca])
+                            res_linha.append(mapa_linha[s_busca])
+                            res_ref.append(mapa_referencia[s_busca])
+                        else:
+                            res_horario.append("Não encontrado")
+                            res_linha.append("")
+                            res_ref.append("")
+                    else:
+                        res_horario.append("")
+                        res_linha.append("")
+                        res_ref.append("")
 
-            st.download_button(
-                label="📥 Baixar Planilha Atualizada (.xlsx)",
-                data=buffer.getvalue(),
-                file_name=f"atualizado_{arquivo.name.split('.')[0]}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True
-            )
+                df["Horario (Correspondente)"] = res_horario
+                df["Serie na Coluna E"] = res_linha
+                df["Referencia (Correspondente)"] = res_ref
+
+                st.success("✅ Planilha processada e atualizada com sucesso!")
+                st.dataframe(df.head(15), use_container_width=True)
+
+                # Gera arquivo Excel para download
+                buffer = io.BytesIO()
+                with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+                    df.to_excel(writer, index=False, sheet_name="Atualizado")
+
+                st.download_button(
+                    label="📥 Baixar Planilha Atualizada (.xlsx)",
+                    data=buffer.getvalue(),
+                    file_name=f"atualizado_{arquivo.name.split('.')[0]}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=True
+                )
 
         except Exception as e:
-            st.error(f"Erro ao processar o arquivo. Verifique o formato das colunas. Detalhe: {e}")
+            st.error(f"Erro inesperado ao processar o arquivo: {e}")
