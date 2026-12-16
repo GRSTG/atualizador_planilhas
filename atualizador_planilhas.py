@@ -17,10 +17,11 @@ USUARIOS_CADASTRADOS = {
 }
 # ==============================================================================
 
+# 'layout="wide"' faz a tabela ocupar toda a largura da tela!
 st.set_page_config(
     page_title="Atualização e Georreferenciamento - Telegestão",
     page_icon="💡",
-    layout="centered"
+    layout="wide"
 )
 
 st.markdown("""
@@ -59,7 +60,6 @@ st.markdown("""
         border: 1px solid #334155 !important;
         border-radius: 8px !important;
     }
-    /* Estilo dos botões (Entrar e Sair) */
     .stButton > button, div[data-testid="stFormSubmitButton"] > button {
         background-color: #2563eb !important;
         color: #ffffff !important;
@@ -86,34 +86,36 @@ def verificar_login(usuario, senha):
         st.error("❌ Usuário ou senha incorretos.")
 
 # ==============================================================================
-# 🔒 TELA DE LOGIN
+# 🔒 TELA DE LOGIN (Mantida centralizada mesmo no modo tela cheia)
 # ==============================================================================
 if not st.session_state.logado:
-    if os.path.exists(ARQUIVO_LOGO):
-        col_esq, col_centro, col_dir = st.columns([1.3, 1, 1.3])
-        with col_centro:
-            st.image(ARQUIVO_LOGO, use_container_width=True)
+    _, col_login, _ = st.columns([1, 1.5, 1])
+    with col_login:
+        if os.path.exists(ARQUIVO_LOGO):
+            col_esq, col_centro, col_dir = st.columns([1.3, 1, 1.3])
+            with col_centro:
+                st.image(ARQUIVO_LOGO, use_container_width=True)
 
-    st.markdown(f"""
-        <div class="login-card">
-            <div class="login-title">💡 {TITULO_SISTEMA}</div>
-            <div class="login-subtitle">{SUBTITULO_SISTEMA}</div>
-        </div>
-    """, unsafe_allow_html=True)
+        st.markdown(f"""
+            <div class="login-card">
+                <div class="login-title">💡 {TITULO_SISTEMA}</div>
+                <div class="login-subtitle">{SUBTITULO_SISTEMA}</div>
+            </div>
+        """, unsafe_allow_html=True)
 
-    with st.form("form_login"):
-        user = st.text_input("Usuário", placeholder="Digite seu usuário")
-        pwd = st.text_input("Senha", type="password", placeholder="Digite sua senha")
-        btn_entrar = st.form_submit_button("Entrar", use_container_width=True)
-        
-        if btn_entrar:
-            verificar_login(user, pwd)
+        with st.form("form_login"):
+            user = st.text_input("Usuário", placeholder="Digite seu usuário")
+            pwd = st.text_input("Senha", type="password", placeholder="Digite sua senha")
+            btn_entrar = st.form_submit_button("Entrar", use_container_width=True)
+            
+            if btn_entrar:
+                verificar_login(user, pwd)
 
 # ==============================================================================
-# 📊 TELA PRINCIPAL DO SISTEMA (APÓS LOGIN)
+# 📊 TELA PRINCIPAL DO SISTEMA (LARGURA TOTAL DA TELA)
 # ==============================================================================
 else:
-    col1, col2 = st.columns([4, 1])
+    col1, col2 = st.columns([6, 1])
     with col1:
         st.subheader(f"💡 {TITULO_SISTEMA}")
         st.caption(f"Usuário conectado: **{st.session_state.usuario_atual}**")
@@ -136,21 +138,14 @@ else:
             else:
                 df = pd.read_excel(arquivo, dtype=str)
 
-            # Verifica se a planilha tem pelo menos 14 colunas (até a coluna N)
             if len(df.columns) < 14:
                 st.error(f"A planilha precisa ter pelo menos 14 colunas (até a coluna N). Ela tem apenas {len(df.columns)}.")
             else:
-                # Pega os dados pela posição exata das colunas do Excel:
-                # Coluna D (índice 3) = Horário
-                # Coluna E (índice 4) = Número de Série Atual (Base)
-                # Coluna G (índice 6) = Referência
-                # Coluna N (índice 13) = Número de Série a Buscar
                 col_horario = df.iloc[:, 3].astype(str).str.strip()
                 col_serie_base = df.iloc[:, 4].astype(str).str.strip()
                 col_referencia = df.iloc[:, 6].astype(str).str.strip()
                 col_serie_busca = df.iloc[:, 13].astype(str).str.strip()
 
-                # Monta o dicionário de busca ignorando vazios ('nan' ou '')
                 mapa_horario = {}
                 mapa_referencia = {}
                 mapa_linha = {}
@@ -162,7 +157,6 @@ else:
                         mapa_referencia[serie] = col_referencia.iloc[idx]
                         mapa_linha[serie] = f"Linha {idx + 2}"
 
-                # Preenche os resultados nas colunas O, P e Q (índices 14, 15, 16) ou cria se não existirem
                 res_horario = []
                 res_linha = []
                 res_ref = []
@@ -187,10 +181,11 @@ else:
                 df["Serie na Coluna E"] = res_linha
                 df["Referencia (Correspondente)"] = res_ref
 
-                st.success("✅ Planilha processada e atualizada com sucesso!")
-                st.dataframe(df.head(15), use_container_width=True)
+                st.success(f"✅ Planilha processada com sucesso! ({len(df)} linhas carregadas)")
+                
+                # Mostra todas as linhas e ocupa toda a largura da tela
+                st.dataframe(df, use_container_width=True, height=500)
 
-                # Gera arquivo Excel para download
                 buffer = io.BytesIO()
                 with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
                     df.to_excel(writer, index=False, sheet_name="Atualizado")
