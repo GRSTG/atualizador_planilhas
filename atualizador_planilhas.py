@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import io, os
 
-TITULO = "Gestão de Pontos - Telegestão"
+TITULO = "Telegestão | Manaus Luz"
 SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
 PASTA = "planilhas_salvas"
 USUARIOS = {"admin": "admin123", "wallyson.lima": "manaus2026", "operador": "grs2026"}
