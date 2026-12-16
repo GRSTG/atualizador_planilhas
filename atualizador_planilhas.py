@@ -16,12 +16,60 @@ st.markdown("""<style>
 .login-title { font-size: 19px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
 .login-sub { font-size: 13px; color: #94a3b8; }
 .header-int { font-size: 18px; font-weight: 700; color: #ffffff; }
-label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 600 !important; }
-.stTextInput > div > div > input { background-color: #1e2530 !important; color: #ffffff !important; border: 1px solid #334155 !important; }
-.stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button {
-    background-color: #2563eb !important; color: #ffffff !important; border: none !important; font-weight: 600 !important;
+label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 700 !important; }
+
+/* Inputs de texto */
+.stTextInput > div > div > input { 
+    background-color: #1e2530 !important; 
+    color: #ffffff !important; 
+    border: 1px solid #334155 !important; 
+    font-weight: 600 !important;
+}
+
+/* Todos os botões (inclusive Browse files) */
+.stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button, [data-testid="stFileUploaderDropzone"] button {
+    background-color: #2563eb !important; 
+    color: #ffffff !important; 
+    border: none !important; 
+    font-weight: 700 !important;
+}
+
+/* Quadro do Expander (➕ Anexar Nova Planilha) */
+[data-testid="stExpander"] {
+    background-color: #131c31 !important;
+    border: 1px solid #334155 !important;
+    border-radius: 8px !important;
+}
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p {
+    background-color: #1e293b !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    border-radius: 8px !important;
+}
+
+/* Quadro de Upload (200MB per file...) */
+[data-testid="stFileUploaderDropzone"] {
+    background-color: #1e2530 !important;
+    border: 1px dashed #475569 !important;
+    color: #ffffff !important;
+}
+[data-testid="stFileUploaderDropzone"] span, [data-testid="stFileUploaderDropzone"] small {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+/* Quadro de Seleção (Planilha_Rede 47) */
+[data-testid="stSelectbox"] > div > div {
+    background-color: #1e2530 !important;
+    border: 1px solid #334155 !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+[data-testid="stSelectbox"] svg {
+    fill: #ffffff !important;
 }
 </style>""", unsafe_allow_html=True)
+
 
 if "logado" not in st.session_state: st.session_state.logado = False
 if "up_key" not in st.session_state: st.session_state.up_key = 0
