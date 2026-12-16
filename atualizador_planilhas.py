@@ -18,15 +18,20 @@ st.markdown("""<style>
 .header-int { font-size: 18px; font-weight: 700; color: #ffffff; }
 label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 700 !important; }
 
-/* Inputs de texto */
+/* Inputs de texto e texto de exemplo (placeholder) */
 .stTextInput > div > div > input { 
     background-color: #1e2530 !important; 
     color: #ffffff !important; 
     border: 1px solid #334155 !important; 
+    font-weight: 700 !important;
+}
+.stTextInput > div > div > input::placeholder {
+    color: #cbd5e1 !important;
     font-weight: 600 !important;
+    opacity: 1 !important;
 }
 
-/* Todos os botões (inclusive Browse files) */
+/* Todos os botões */
 .stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button, [data-testid="stFileUploaderDropzone"] button {
     background-color: #2563eb !important; 
     color: #ffffff !important; 
@@ -58,10 +63,12 @@ label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 7
     font-weight: 700 !important;
 }
 
-/* Quadro de Seleção (Planilha_Rede 47) */
+/* Quadro de Seleção (Planilha selecionada) e texto interno */
 [data-testid="stSelectbox"] > div > div {
     background-color: #1e2530 !important;
     border: 1px solid #334155 !important;
+}
+[data-testid="stSelectbox"] div, [data-testid="stSelectbox"] span {
     color: #ffffff !important;
     font-weight: 700 !important;
 }
@@ -69,6 +76,7 @@ label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 7
     fill: #ffffff !important;
 }
 </style>""", unsafe_allow_html=True)
+
 
 
 if "logado" not in st.session_state: st.session_state.logado = False
