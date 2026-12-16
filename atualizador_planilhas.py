@@ -183,7 +183,7 @@ else:
     else:
         cs, cb, cd = st.columns([3, 5, 1])
         sel = cs.selectbox("📁 Planilha selecionada:", salvos, format_func=lambda x: x.replace(".csv", ""))
-        busca = cb.text_input("🔍 Pesquisar Série, Plaqueta ou qualquer dado:", placeholder="Digite e aperte Enter...")
+        busca = cb.text_input("🔍 Pesquisar por Usuário, Número de Série, Plaqueta ou Concentrador:", placeholder="Digite e aperte Enter...")
         cd.write("")
         cd.write("")
         if cd.button("🗑️ Excluir", use_container_width=True):
