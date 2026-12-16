@@ -122,9 +122,9 @@ def tratar_planilha(df):
     df = df.loc[:, ~(df.columns.str.startswith("Unnamed") & (df == "").all())]
 
     colunas_oficiais = [
-        "Usuario", "Operacao", "Data", "horario", "Numero de Serie Atual",
+        "Usuário", "Operação", "Data", "horário", "Número de Série Atual",
         "Plaqueta Atual", "Local da Instalação", "Concentrador", "Ativo",
-        "Modelo da Lampada", "Plaqueta Antiga", "Numero de Serie Antigo"
+        "Modelo da Lâmpada", "Plaqueta Antiga", "Número de Série Antigo"
     ]
 
     # Se tiver 12 ou mais colunas:
