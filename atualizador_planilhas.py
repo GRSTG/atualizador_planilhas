@@ -201,35 +201,45 @@ else:
         else:
             df_show = df_completo.copy()
 
-        st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
+               st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
         
-        # Tabela editável e com inclusão manual de linhas
+        # Ajusta a altura automaticamente para não gerar espaço vazio quando há poucos registros
+        altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
+
         df_editado = st.data_editor(
             df_show,
             num_rows="dynamic",
             use_container_width=True,
-            height=520,
+            height=altura_tabela,
             hide_index=True,
             key=f"editor_{sel}_{busca}"
         )
 
-        col_btn1, col_btn2 = st.columns(2)
+        # Barra inferior com o botão de Salvar alinhado no canto inferior direito
+        col_espaco, col_baixar, col_salvar = st.columns([4, 2, 2])
         
-        with col_btn1:
-            if st.button("💾 Salvar Alterações na Planilha", use_container_width=True):
+        with col_baixar:
+            buf = io.BytesIO()
+            with pd.ExcelWriter(buf, engine="openpyxl") as w:
+                df_editado.fillna("").to_excel(w, index=False, sheet_name="Atualizado")
+            st.download_button(
+                "📥 Baixar Excel (.xlsx)",
+                buf.getvalue(),
+                f"atualizado_{sel.replace('.csv','')}.xlsx",
+                use_container_width=True
+            )
+
+        with col_salvar:
+            if st.button("💾 Salvar Edição", use_container_width=True, type="primary"):
                 df_editado_limpo = df_editado.fillna("").astype(str)
                 if busca.strip():
-                    # Remove as linhas antigas que correspondiam à busca e insere as editadas/novas
                     df_restante = df_completo[~mask].copy()
                     df_final = pd.concat([df_restante, df_editado_limpo], ignore_index=True)
                 else:
                     df_final = df_editado_limpo
                 
                 df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
-                st.success("✅ Alterações e novos registros salvos com sucesso!")
+                st.toast("✅ Alterações salvas com sucesso!", icon="💾")
                 st.rerun()
 
-        with col_btn2:
-            buf = io.BytesIO()
-            with pd.ExcelWriter(buf, engine="openpyxl") as w:
-                df_editado.fillna("").to_excel(w, index=False, sheet_name="Atualizado")
+# FIM
