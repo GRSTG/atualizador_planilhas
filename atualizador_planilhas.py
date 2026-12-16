@@ -200,8 +200,7 @@ else:
             df_show = df_completo[mask].copy()
         else:
             df_show = df_completo.copy()
-
-               st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
+            st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
         
         # Ajusta a altura automaticamente para não gerar espaço vazio quando há poucos registros
         altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
