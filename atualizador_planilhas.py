@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import io, os
 
-TITULO = "Cadastro de Telegestão"
+TITULO = "Gestão de Pontos - Telegestão"
 SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
 PASTA = "planilhas_salvas"
 USUARIOS = {"admin": "admin123", "wallyson.lima": "manaus2026", "operador": "grs2026"}
@@ -85,7 +85,7 @@ if not st.session_state.logado:
                 else: st.error("❌ Usuário ou senha incorretos.")
 else:
     c1, c2 = st.columns([8, 1])
-    c1.markdown(f'<div class="header-int">💡 {TITULO}</div><span style="color:#94a3b8;font-size:13px;">Conectado: <b>{st.session_state.user}</b></span>', unsafe_allow_html=True)
+    c1.markdown(f'<div class="header-int">💡 {TITULO}</div><span style="color:#94a3b8;font-size:13px;">Atualização e consulta de planilhas • Conectado: <b>{st.session_state.user}</b></span>', unsafe_allow_html=True)
     if c2.button("Sair", use_container_width=True):
         st.session_state.logado = False
         st.rerun()
