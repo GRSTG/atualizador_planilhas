@@ -159,7 +159,7 @@ if not st.session_state.logado:
                 else: st.error("❌ Usuário ou senha incorretos.")
 else:
     c1, c2 = st.columns([8, 1])
-    c1.markdown(f'<div class="header-int">💡 {TITULO}</div><span style="color:#94a3b8;font-size:13px;">Atualização e consulta de Pontos de Telegestão • Conectado: <b>{st.session_state.user}</b></span>', unsafe_allow_html=True)
+    c1.markdown(f'<div class="header-int">💡 {TITULO}</div><span style="color:#94a3b8;font-size:13px;">Atualização e consulta de Plaquetas • Conectado: <b>{st.session_state.user}</b></span>', unsafe_allow_html=True)
     if c2.button("Sair", use_container_width=True):
         st.session_state.logado = False
         st.rerun()
