@@ -4,9 +4,9 @@ import io
 import os
 
 # ==============================================================================
-# ⚙️ CONFIGURAÇÕES PERSONALIZADAS (ALTERE AQUI)
+# ⚙️ CONFIGURAÇÕES PERSONALIZADAS
 # ==============================================================================
-TITULO_SISTEMA = "PROJETO FM — MANAUS LUZ"
+TITULO_SISTEMA = "ATUALIZAÇÃO DE CADASTRO E GEORREFERENCIAMENTO DOS PONTOS DE TELEGESTÃO"
 SUBTITULO_SISTEMA = "Acesso Restrito • Desenvolvido por GRS Soluções"
 ARQUIVO_LOGO = "logo.png"  # Nome exato da imagem que você subiu no GitHub
 
@@ -18,14 +18,13 @@ USUARIOS_CADASTRADOS = {
 }
 # ==============================================================================
 
-# Configuração da página do navegador
 st.set_page_config(
-    page_title=TITULO_SISTEMA,
+    page_title="Atualização e Georreferenciamento - Telegestão",
     page_icon="💡",
     layout="centered"
 )
 
-# Estilo visual escuro idêntico ao modelo
+# Estilo visual escuro com contraste corrigido nos textos e botões
 st.markdown("""
     <style>
     .stApp {
@@ -34,7 +33,7 @@ st.markdown("""
     }
     .login-card {
         background-color: #131c31;
-        padding: 30px 20px;
+        padding: 30px 25px;
         border-radius: 12px;
         border: 1px solid #1e293b;
         text-align: center;
@@ -42,27 +41,43 @@ st.markdown("""
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
     }
     .login-title {
-        font-size: 22px;
+        font-size: 20px;
         font-weight: 700;
         color: #ffffff;
-        margin-top: 15px;
-        margin-bottom: 5px;
+        line-height: 1.4;
+        margin-bottom: 8px;
     }
     .login-subtitle {
         font-size: 13px;
         color: #94a3b8;
     }
+    /* Corrige a cor dos rótulos "Usuário" e "Senha" para branco */
+    label[data-testid="stWidgetLabel"] p {
+        color: #f8fafc !important;
+        font-weight: 600 !important;
+    }
     /* Estilo dos campos de texto */
     .stTextInput > div > div > input {
-        background-color: #1e2530;
-        color: #ffffff;
-        border: 1px solid #334155;
-        border-radius: 8px;
+        background-color: #1e2530 !important;
+        color: #ffffff !important;
+        border: 1px solid #334155 !important;
+        border-radius: 8px !important;
+    }
+    /* Corrige o botão "Entrar" para ficar azul vibrante com texto branco */
+    div[data-testid="stFormSubmitButton"] > button {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+        border: none !important;
+        font-weight: 600 !important;
+        padding: 10px !important;
+        border-radius: 8px !important;
+    }
+    div[data-testid="stFormSubmitButton"] > button:hover {
+        background-color: #1d4ed8 !important;
     }
     </style>
 """, unsafe_allow_html=True)
 
-# Controle de sessão
 if "logado" not in st.session_state:
     st.session_state.logado = False
 
@@ -79,13 +94,11 @@ def verificar_login(usuario, senha):
 # 🔒 TELA DE LOGIN
 # ==============================================================================
 if not st.session_state.logado:
-    # Centraliza a logo se o arquivo existir no repositório
     if os.path.exists(ARQUIVO_LOGO):
         col_esq, col_centro, col_dir = st.columns([1.3, 1, 1.3])
         with col_centro:
             st.image(ARQUIVO_LOGO, use_container_width=True)
 
-    # Caixa de Título e Subtítulo
     st.markdown(f"""
         <div class="login-card">
             <div class="login-title">💡 {TITULO_SISTEMA}</div>
@@ -93,7 +106,6 @@ if not st.session_state.logado:
         </div>
     """, unsafe_allow_html=True)
 
-    # Formulário de Login
     with st.form("form_login"):
         user = st.text_input("Usuário", placeholder="Digite seu usuário")
         pwd = st.text_input("Senha", type="password", placeholder="Digite sua senha")
@@ -117,7 +129,6 @@ else:
 
     st.divider()
 
-    # Upload da planilha
     arquivo = st.file_uploader(
         "Selecione a planilha bruta (.csv ou .xlsx)", 
         type=["csv", "xlsx"]
@@ -130,7 +141,6 @@ else:
             else:
                 df = pd.read_excel(arquivo, dtype=str)
 
-            # Limpeza e cruzamento dos dados
             df.columns = df.columns.str.strip()
             df["Numero de Serie Atual"] = df["Numero de Serie Atual"].str.strip()
             df["Numero de Serie Atual_N"] = df["Numero de Serie Atual_N"].str.strip()
@@ -144,7 +154,6 @@ else:
                 for idx, serie in df["Numero de Serie Atual"].dropna().items()
             }
 
-            # Preenche as colunas correspondentes
             df["Horario (Correspondente)"] = df["Numero de Serie Atual_N"].map(mapa_horario).fillna("Não encontrado")
             df["Serie na Coluna E"] = df["Numero de Serie Atual_N"].map(mapa_linha).fillna("")
             df["Referencia (Correspondente)"] = df["Numero de Serie Atual_N"].map(mapa_referencia).fillna("")
@@ -152,7 +161,6 @@ else:
             st.success("✅ Planilha atualizada com sucesso!")
             st.dataframe(df.head(15), use_container_width=True)
 
-            # Gera arquivo Excel para download
             buffer = io.BytesIO()
             with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
                 df.to_excel(writer, index=False, sheet_name="Atualizado")
