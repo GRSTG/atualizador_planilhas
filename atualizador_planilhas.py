@@ -52,9 +52,8 @@ st.markdown("""
         font-size: 13px;
         color: #94a3b8;
     }
-    /* Título proporcional na tela interna */
     .header-interno {
-        font-size: 20px;
+        font-size: 19px;
         font-weight: 700;
         color: #ffffff;
         margin-bottom: 2px;
@@ -99,7 +98,6 @@ def verificar_login(usuario, senha):
         st.error("❌ Usuário ou senha incorretos.")
 
 def padronizar_e_processar(df_bruto):
-    """Organiza as colunas no padrão oficial e executa o cruzamento dos dados."""
     df = df_bruto.copy()
 
     for col in df.columns:
@@ -237,7 +235,7 @@ else:
         with col_busca:
             termo_pesquisa = st.text_input(
                 "🔍 Pesquisar Número de Série ou Plaqueta (Referência):",
-                placeholder="Ex: 2105491121367 ou 168426 (aperte Enter para filtrar)"
+                placeholder="Ex: 2105491121367 ou 168436 (aperte Enter para filtrar)"
             )
 
         with col_del:
@@ -247,11 +245,9 @@ else:
                 os.remove(os.path.join(PASTA_SALVOS, arquivo_selecionado))
                 st.rerun()
 
-        # Carrega a planilha selecionada
         caminho_atual = os.path.join(PASTA_SALVOS, arquivo_selecionado)
         df_exibir = pd.read_csv(caminho_atual, dtype=str).fillna("")
 
-        # Filtra pelos dados internos (Número de Série, Plaqueta/Referência, etc.)
         if termo_pesquisa.strip() != "":
             termo = termo_pesquisa.strip().lower()
             mascara = df_exibir.apply(
@@ -262,3 +258,9 @@ else:
             st.caption(f"🔎 Exibindo **{len(df_filtrado)}** de **{len(df_exibir)}** registros encontrados para **'{termo_pesquisa}'**.")
         else:
             df_filtrado = df_exibir
+            st.caption(f"📋 Exibindo todos os **{len(df_filtrado)}** registros da planilha.")
+
+        # TABELA DE DADOS E BOTÃO DE DOWNLOAD
+        st.dataframe(df_filtrado, use_container_width=True, height=500)
+
+        buffer = io.BytesIO()
