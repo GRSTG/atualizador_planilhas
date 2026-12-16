@@ -2,8 +2,8 @@ import streamlit as st
 import pandas as pd
 import io, os
 
-TITULO = "ATUALIZAÇÃO DE CADASTRO DOS PONTOS DE TELEGESTÃO"
-SUBTITULO = "Acesso Restrito • Desenvolvido por GRS Soluções"
+TITULO = "Cadastro de Telegestão"
+SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
 PASTA = "planilhas_salvas"
 USUARIOS = {"admin": "admin123", "wallyson.lima": "manaus2026", "operador": "grs2026"}
 
