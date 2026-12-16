@@ -75,9 +75,27 @@ label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 7
 [data-testid="stSelectbox"] svg {
     fill: #ffffff !important;
 }
+/* Corrige o texto interno e a lista suspensa da Planilha selecionada */
+div[data-baseweb="select"] * {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+div[data-baseweb="select"] > div {
+    background-color: #1e2530 !important;
+    border: 1px solid #334155 !important;
+}
+ul[data-baseweb="menu"] {
+    background-color: #1e2530 !important;
+}
+ul[data-baseweb="menu"] li {
+    color: #ffffff !important;
+    font-weight: 600 !important;
+}
+ul[data-baseweb="menu"] li:hover {
+    background-color: #2563eb !important;
+}
+
 </style>""", unsafe_allow_html=True)
-
-
 
 if "logado" not in st.session_state: st.session_state.logado = False
 if "up_key" not in st.session_state: st.session_state.up_key = 0
