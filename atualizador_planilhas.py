@@ -28,28 +28,10 @@ if "up_key" not in st.session_state: st.session_state.up_key = 0
 
 def tratar_planilha(df):
     df = df.copy()
+    # Limpa espaços e valores nulos mantendo os cabeçalhos originais exatos da planilha
+    df.columns = [str(c).strip() for c in df.columns]
     for c in df.columns:
         df[c] = df[c].astype(str).str.strip().replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
-    c12 = ["Usuario", "Operacao", "Data", "horario", "Numero de Serie Atual", "Numero de Serie Anterior",
-           "Referencia", "Referencia do Local", "Concentrador", "Ativo", "Modelo da Lampada", "Divisao"]
-    if len(df.columns) < 14:
-        df = df.iloc[:, :12]
-        df.columns = c12
-        return df
-    c17 = c12 + ["Referencia Antiga", "Numero de Serie Atual_N", "Horario (Correspondente)", "Serie na Coluna E", "Referencia (Correspondente)"]
-    while len(df.columns) < 17: df[f"Extra_{len(df.columns)}"] = ""
-    df = df.iloc[:, :17]
-    df.columns = c17
-    m_hor, m_ref, m_lin = {}, {}, {}
-    for i in range(len(df)):
-        s = df.loc[i, "Numero de Serie Atual"]
-        if s: m_hor[s], m_ref[s], m_lin[s] = df.loc[i, "horario"], df.loc[i, "Referencia"], f"Linha {i+2}"
-    for i in range(len(df)):
-        sb = df.loc[i, "Numero de Serie Atual_N"]
-        if sb in m_hor:
-            df.loc[i, ["Horario (Correspondente)", "Serie na Coluna E", "Referencia (Correspondente)"]] = [m_hor[sb], m_lin[sb], m_ref[sb]]
-        elif sb:
-            df.loc[i, ["Horario (Correspondente)", "Serie na Coluna E", "Referencia (Correspondente)"]] = ["Não encontrado", "", ""]
     return df
 
 if not st.session_state.logado:
@@ -79,13 +61,10 @@ else:
         arq = st.file_uploader("Envie a planilha (.csv ou .xlsx):", type=["csv", "xlsx"], key=f"up_{st.session_state.up_key}")
         if arq:
             df_raw = pd.read_csv(arq, dtype=str) if arq.name.endswith(".csv") else pd.read_excel(arq, dtype=str)
-            if len(df_raw.columns) < 12:
-                st.error(f"A planilha precisa ter pelo menos 12 colunas. Ela tem {len(df_raw.columns)}.")
-            else:
-                df_ok = tratar_planilha(df_raw)
-                nome = os.path.splitext(arq.name)[0]
-                df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
-                st.success(f"✅ Planilha '{nome}' salva na ferramenta!")
+            df_ok = tratar_planilha(df_raw)
+            nome = os.path.splitext(arq.name)[0]
+            df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
+            st.success(f"✅ Planilha '{nome}' salva na ferramenta!")
 
     salvos = sorted([f for f in os.listdir(PASTA) if f.endswith(".csv")], key=lambda x: os.path.getmtime(os.path.join(PASTA, x)), reverse=True)
     if not salvos:
@@ -107,7 +86,8 @@ else:
             df_show = df_show[df_show.apply(lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(), axis=1)]
 
         st.caption(f"📋 Exibindo **{len(df_show)}** registros:")
-        st.dataframe(df_show, use_container_width=True, height=500)
+        # hide_index=True remove a coluna extra de números (0, 1, 2...) da esquerda
+        st.dataframe(df_show, use_container_width=True, height=520, hide_index=True)
 
         buf = io.BytesIO()
         with pd.ExcelWriter(buf, engine="openpyxl") as w:
