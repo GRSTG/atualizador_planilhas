@@ -122,7 +122,7 @@ def tratar_planilha(df):
     df = df.loc[:, ~(df.columns.str.startswith("Unnamed") & (df == "").all())]
 
     colunas_oficiais = [
-        "Usuário", "Operação", "Data", "horário", "Número de Série Atual",
+        "Usuário", "Operação", "Data", "Horário", "Número de Série Atual",
         "Plaqueta Atual", "Local da Instalação", "Concentrador", "Ativo",
         "Modelo da Lâmpada", "Plaqueta Antiga", "Número de Série Antigo"
     ]
