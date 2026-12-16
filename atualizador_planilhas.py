@@ -124,7 +124,7 @@ def tratar_planilha(df):
     colunas_oficiais = [
         "Usuario", "Operacao", "Data", "horario", "Numero de Serie Atual",
         "Plaqueta Atual", "Local da Instalação", "Concentrador", "Ativo",
-        "Modelo da Lampada", "Plaqueta Antiga", "Numero de Serie Pareado"
+        "Modelo da Lampada", "Plaqueta Antiga", "Numero de Serie Antigo"
     ]
 
     # Se tiver 12 ou mais colunas:
