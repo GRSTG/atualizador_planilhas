@@ -104,10 +104,20 @@ def padronizar_e_processar(df_bruto):
         df[col] = df[col].astype(str).str.strip()
         df[col] = df[col].replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
 
-    colunas_padrao = [
+    colunas_12 = [
         "Usuario", "Operacao", "Data", "horario", "Numero de Serie Atual",
         "Numero de Serie Anterior", "Referencia", "Referencia do Local",
-        "Concentrador", "Ativo", "Modelo da Lampada", "Divisao",
+        "Concentrador", "Ativo", "Modelo da Lampada", "Divisao"
+    ]
+
+    # Se a planilha tiver apenas as 12 colunas padrão (A até L)
+    if len(df.columns) < 14:
+        df = df.iloc[:, :12]
+        df.columns = colunas_12
+        return df
+
+    # Se a planilha tiver 14 ou mais colunas, faz também o cruzamento completo (A até Q)
+    colunas_17 = colunas_12 + [
         "Referencia Antiga", "Numero de Serie Atual_N",
         "Horario (Correspondente)", "Serie na Coluna E", "Referencia (Correspondente)"
     ]
@@ -115,7 +125,7 @@ def padronizar_e_processar(df_bruto):
     while len(df.columns) < 17:
         df[f"Coluna_Extra_{len(df.columns)}"] = ""
     df = df.iloc[:, :17]
-    df.columns = colunas_padrao
+    df.columns = colunas_17
 
     mapa_horario = {}
     mapa_referencia = {}
@@ -188,7 +198,7 @@ else:
     st.divider()
 
     # --- ÁREA DE ANEXAR NOVA PLANILHA ---
-    with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=False):
+    with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=True):
         arquivo = st.file_uploader(
             "Envie a planilha bruta (.csv ou .xlsx) — ela será padronizada e salva automaticamente:",
             type=["csv", "xlsx"]
@@ -201,8 +211,8 @@ else:
                 else:
                     df_lido = pd.read_excel(arquivo, dtype=str)
 
-                if len(df_lido.columns) < 14:
-                    st.error(f"A planilha precisa ter pelo menos 14 colunas (até a coluna N). Ela tem apenas {len(df_lido.columns)}.")
+                if len(df_lido.columns) < 12:
+                    st.error(f"A planilha precisa ter pelo menos 12 colunas (até a coluna L). Ela tem apenas {len(df_lido.columns)}.")
                 else:
                     df_tratado = padronizar_e_processar(df_lido)
                     nome_limpo = os.path.splitext(arquivo.name)[0]
@@ -221,7 +231,7 @@ else:
     )
 
     if not arquivos_disponiveis:
-        st.info("📂 Nenhuma planilha anexada ainda. Clique em **'➕ Anexar Nova Planilha na Ferramenta'** acima para enviar a primeira.")
+        st.info("📂 Nenhuma planilha anexada ainda. Use a caixa acima para enviar a primeira.")
     else:
         col_sel, col_busca, col_del = st.columns([3, 5, 1])
 
@@ -258,9 +268,3 @@ else:
             st.caption(f"🔎 Exibindo **{len(df_filtrado)}** de **{len(df_exibir)}** registros encontrados para **'{termo_pesquisa}'**.")
         else:
             df_filtrado = df_exibir
-            st.caption(f"📋 Exibindo todos os **{len(df_filtrado)}** registros da planilha.")
-
-        # TABELA DE DADOS E BOTÃO DE DOWNLOAD
-        st.dataframe(df_filtrado, use_container_width=True, height=500)
-
-        buffer = io.BytesIO()
