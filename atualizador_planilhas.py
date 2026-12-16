@@ -28,10 +28,26 @@ if "up_key" not in st.session_state: st.session_state.up_key = 0
 
 def tratar_planilha(df):
     df = df.copy()
-    # Limpa espaços e valores nulos mantendo os cabeçalhos originais exatos da planilha
-    df.columns = [str(c).strip() for c in df.columns]
     for c in df.columns:
         df[c] = df[c].astype(str).str.strip().replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
+
+    # Garante as 12 colunas exatas da sua planilha padrão (A até L)
+    colunas_oficiais = [
+        "Usuario",
+        "Operacao",
+        "Data",
+        "horario",
+        "Numero de Serie Atual",
+        "Referencia",
+        "Referencia do Local",
+        "Concentrador",
+        "Ativo",
+        "Modelo da Lampada",
+        "Referencia Antiga",
+        "Numero de Serie Pareado"
+    ]
+    df = df.iloc[:, :12]
+    df.columns = colunas_oficiais
     return df
 
 if not st.session_state.logado:
@@ -61,10 +77,13 @@ else:
         arq = st.file_uploader("Envie a planilha (.csv ou .xlsx):", type=["csv", "xlsx"], key=f"up_{st.session_state.up_key}")
         if arq:
             df_raw = pd.read_csv(arq, dtype=str) if arq.name.endswith(".csv") else pd.read_excel(arq, dtype=str)
-            df_ok = tratar_planilha(df_raw)
-            nome = os.path.splitext(arq.name)[0]
-            df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
-            st.success(f"✅ Planilha '{nome}' salva na ferramenta!")
+            if len(df_raw.columns) < 12:
+                st.error(f"A planilha precisa ter pelo menos 12 colunas. Ela tem {len(df_raw.columns)}.")
+            else:
+                df_ok = tratar_planilha(df_raw)
+                nome = os.path.splitext(arq.name)[0]
+                df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
+                st.success(f"✅ Planilha '{nome}' padronizada e salva!")
 
     salvos = sorted([f for f in os.listdir(PASTA) if f.endswith(".csv")], key=lambda x: os.path.getmtime(os.path.join(PASTA, x)), reverse=True)
     if not salvos:
@@ -86,7 +105,6 @@ else:
             df_show = df_show[df_show.apply(lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(), axis=1)]
 
         st.caption(f"📋 Exibindo **{len(df_show)}** registros:")
-        # hide_index=True remove a coluna extra de números (0, 1, 2...) da esquerda
         st.dataframe(df_show, use_container_width=True, height=520, hide_index=True)
 
         buf = io.BytesIO()
