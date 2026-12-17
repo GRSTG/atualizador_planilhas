@@ -152,10 +152,10 @@ def tratar_planilha(df):
             df = df.drop(columns=["Número de Série Antigo"])
 
         if len(df.columns) >= 13:
-        # Padroniza os nomes das 13 primeiras colunas e MANTÉM todas as colunas extras (>13)
-        novas_colunas = colunas_oficiais + list(df.columns[13:])
-        df.columns = novas_colunas
-    else:
+            # Padroniza os nomes das 13 primeiras colunas e MANTÉM todas as colunas extras (>13)
+            novas_colunas = colunas_oficiais + list(df.columns[13:])
+            df.columns = novas_colunas
+        else:
         # Garante que planilhas menores (ex: 12 colunas) tenham todas as colunas oficiais + Observação
         for col in colunas_oficiais:
             if col not in df.columns:
