@@ -106,10 +106,10 @@ def ler_arquivo_flexivel(arq):
         for enc in ["utf-8-sig", "utf-8", "latin1", "cp1252"]:
             try:
                 texto = conteudo.decode(enc)
-                return pd.read_csv(io.StringIO(texto), sep=None, engine="python", dtype=str)
+                return pd.read_csv(io.StringIO(texto), sep=None, engine="python", dtype=str, index_col=False)
             except Exception:
                 continue
-        return pd.read_csv(arq, dtype=str)
+        return pd.read_csv(arq, dtype=str, index_col=False)
     return pd.read_excel(arq, dtype=str)
 
 def tratar_planilha(df):
@@ -120,16 +120,12 @@ def tratar_planilha(df):
 
     # Remove colunas totalmente vazias sem nome (ex: Unnamed: 15)
     df = df.loc[:, ~(df.columns.str.startswith("Unnamed") & (df == "").all())]
-    # Corrige deslocamento de Data/Horário e renomeia colunas antigas (ex: Rede 44-42)
-    if "Operação" in df.columns and df["Operação"].astype(str).str.contains(r"\d{2}/\d{2}/\d{4}", na=False).any():
-        datas = df["Operação"].copy()
-        horas = df["Data"].copy() if "Data" in df.columns else ""
-        df["Operação"] = "update"
-        df["Data"] = datas
-        if "Horário" not in df.columns:
-            df.insert(3, "Horário", horas)
-        else:
-            df["Horário"] = horas
+    # Corrige o deslocamento causado pela vírgula entre Data e Horário no CSV
+    if "Número de Série Atual" in df.columns and df["Número de Série Atual"].astype(str).str.contains(r"\d{2}:\d{2}:\d{2}", na=False).any():
+        colunas_originais = list(df.columns)
+        idx_data = colunas_originais.index("Data")
+        novos_nomes = colunas_originais[:idx_data + 1] + ["Horário"] + colunas_originais[idx_data + 1:-1]
+        df.columns = novos_nomes
 
     mapa_colunas = {
         "Referência": "Plaqueta Atual",
