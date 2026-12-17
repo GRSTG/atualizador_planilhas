@@ -5,7 +5,30 @@ import io, os
 TITULO = "Telegestão | Manaus Luz"
 SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
 PASTA = "planilhas_salvas"
-USUARIOS = {"admin": "admin123", "wallyson.lima": "manaus2026", "operador": "grs2026"}
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {"admin": "admin123"}
+ARQUIVO_LOGS = os.path.join(PASTA, "_logs_acesso.csv")
+
+def registrar_acesso(usuario):
+    try:
+        headers = st.context.headers
+        ip = headers.get("X-Forwarded-For", headers.get("X-Real-Ip", "IP não identificado")).split(",")[0].strip()
+    except Exception:
+        ip = "IP não identificado"
+
+    agora = datetime.now(ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M:%S")
+    novo_log = pd.DataFrame([{"Data/Hora": agora, "Usuário": usuario, "IP": ip}])
+
+    if os.path.exists(ARQUIVO_LOGS):
+        df_logs = pd.read_csv(ARQUIVO_LOGS, dtype=str)
+        df_logs = pd.concat([novo_log, df_logs], ignore_index=True)
+    else:
+        df_logs = novo_log
+
+    df_logs.to_csv(ARQUIVO_LOGS, index=False, encoding="utf-8-sig")
+
 
 st.set_page_config(page_title="Telegestão - Manaus Luz", page_icon="💡", layout="wide")
 os.makedirs(PASTA, exist_ok=True)
@@ -180,6 +203,7 @@ if not st.session_state.logado:
             if st.form_submit_button("Entrar", use_container_width=True):
                 if USUARIOS.get(u.strip()) == p:
                     st.session_state.logado, st.session_state.user = True, u.strip()
+                    registrar_acesso(u.strip())
                     st.rerun()
                 else: st.error("❌ Usuário ou senha incorretos.")
 else:
@@ -202,7 +226,7 @@ else:
             except Exception as e:
                 st.error(f"Erro ao ler o arquivo: {e}")
 
-    salvos = sorted([f for f in os.listdir(PASTA) if f.endswith(".csv")], key=lambda x: os.path.getmtime(os.path.join(PASTA, x)), reverse=True)
+        salvos = sorted([f for f in os.listdir(PASTA) if f.endswith(".csv") and not f.startswith("_")], key=lambda x: os.path.getmtime(os.path.join(PASTA, x)), reverse=True)
     if not salvos:
         st.info("📂 Nenhuma planilha anexada ainda. Envie um arquivo acima.")
     else:
@@ -293,5 +317,11 @@ else:
                 df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
                 st.toast("✅ Alterações salvas com sucesso!", icon="💾")
                 st.rerun()
+        st.divider()
+    with st.expander("🕵️ Histórico de Acessos (IP e Usuário)", expanded=False):
+        if os.path.exists(ARQUIVO_LOGS):
+            df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
+            st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
+        else:
+            st.info("Nenhum acesso registrado ainda.")
 
-# FIM
