@@ -145,20 +145,26 @@ def tratar_planilha(df):
         "Modelo da Lâmpada", "Plaqueta Antiga", "Número de Série Antigo", "Observação"
     ]
 
-    # Se tiver 12 ou mais colunas:
+    # Se tiver 13 ou mais colunas:
     if len(df.columns) >= 12:
-        # Remove 'Numero de Serie Anterior' apenas se estiver 100% vazia
-        if "Numero de Serie Anterior" in df.columns and (df["Numero de Serie Anterior"] == "").all():
-            df = df.drop(columns=["Numero de Serie Anterior"])
+        # Remove 'Número de Série Antigo' apenas se estiver 100% vazia
+        if "Número de Série Antigo" in df.columns and (df["Número de Série Antigo"] == "").all():
+            df = df.drop(columns=["Número de Série Antigo"])
 
-        if len(df.columns) >= 12:
-            # Padroniza os nomes das 13 primeiras colunas e MANTÉM todas as colunas extras (>13)
-            novas_colunas = colunas_oficiais + list(df.columns[13:])
-            df.columns = novas_colunas
-            return df
+        if len(df.columns) >= 13:
+        # Padroniza os nomes das 13 primeiras colunas e MANTÉM todas as colunas extras (>13)
+        novas_colunas = colunas_oficiais + list(df.columns[13:])
+        df.columns = novas_colunas
+    else:
+        # Garante que planilhas menores (ex: 12 colunas) tenham todas as colunas oficiais + Observação
+        for col in colunas_oficiais:
+            if col not in df.columns:
+                df[col] = ""
+        extras = [c for c in df.columns if c not in colunas_oficiais]
+        df = df[colunas_oficiais + extras]
 
-    # Se tiver menos de 13 colunas, retorna todas limpas como vieram
     return df
+
 
 if not st.session_state.logado:
     _, col_l, _ = st.columns([1, 1.5, 1])
