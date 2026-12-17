@@ -11,15 +11,25 @@ from zoneinfo import ZoneInfo
 USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {"admin": "admin123"}
 ARQUIVO_LOGS = os.path.join(PASTA, "_logs_acesso.csv")
 
-def registrar_acesso(usuario):
+def registrar_acesso(usuario, ip_publico="", ip_local=""):
     try:
         headers = st.context.headers
-        ip = headers.get("X-Forwarded-For", headers.get("X-Real-Ip", "IP não identificado")).split(",")[0].strip()
+        xff = headers.get("X-Forwarded-For", "")
+        ips_header = [i.strip() for i in xff.split(",") if i.strip()]
+        ip_servidor = next((i for i in ips_header if not i.startswith(("10.", "172.", "192.168."))), ips_header[0] if ips_header else "Não identificado")
     except Exception:
-        ip = "IP não identificado"
+        ip_servidor = "Não identificado"
+
+    ip_pub_final = ip_publico.strip() if ip_publico.strip() else ip_servidor
+    ip_loc_final = ip_local.strip() if ip_local.strip() else "Bloqueado pelo navegador"
 
     agora = datetime.now(ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M:%S")
-    novo_log = pd.DataFrame([{"Data/Hora": agora, "Usuário": usuario, "IP": ip}])
+    novo_log = pd.DataFrame([{
+        "Data/Hora": agora,
+        "Usuário": usuario,
+        "IP Público": ip_pub_final,
+        "IP Rede Local": ip_loc_final
+    }])
 
     if os.path.exists(ARQUIVO_LOGS):
         df_logs = pd.read_csv(ARQUIVO_LOGS, dtype=str)
@@ -28,6 +38,7 @@ def registrar_acesso(usuario):
         df_logs = novo_log
 
     df_logs.to_csv(ARQUIVO_LOGS, index=False, encoding="utf-8-sig")
+
 
 
 st.set_page_config(page_title="Telegestão - Manaus Luz", page_icon="💡", layout="wide")
@@ -197,13 +208,52 @@ if not st.session_state.logado:
             _, c_img, _ = st.columns([1.2, 1, 1.2])
             c_img.image("logo_grs.png", use_container_width=True)
         st.markdown(f'<div class="login-card"><div class="login-title">💡 {TITULO}</div><div class="login-sub">{SUBTITULO}</div></div>', unsafe_allow_html=True)
+        import streamlit.components.v1 as components
+
+        components.html("""
+            <script>
+            async function capturarIPs() {
+                let ipPub = "";
+                let ipLoc = "";
+                try {
+                    const res = await fetch("https://api.ipify.org?format=json");
+                    const data = await res.json();
+                    ipPub = data.ip || "";
+                } catch(e) {}
+
+                try {
+                    const pc = new RTCPeerConnection({iceServers: []});
+                    pc.createDataChannel("");
+                    const offer = await pc.createOffer();
+                    await pc.setLocalDescription(offer);
+                    await new Promise(r => setTimeout(r, 600));
+                    const sdp = pc.localDescription.sdp || "";
+                    const match = sdp.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/);
+                    if (match && !match[1].startsWith("0.")) ipLoc = match[1];
+                    pc.close();
+                } catch(e) {}
+
+                const url = new URL(window.parent.location.href);
+                if (ipPub && url.searchParams.get("ipp") !== ipPub) {
+                    url.searchParams.set("ipp", ipPub);
+                    if (ipLoc) url.searchParams.set("ipl", ipLoc);
+                    window.parent.history.replaceState({}, "", url);
+                }
+            }
+            capturarIPs();
+            </script>
+        """, height=0)
+
         with st.form("login"):
             u = st.text_input("Usuário")
             p = st.text_input("Senha", type="password")
             if st.form_submit_button("Entrar", use_container_width=True):
                 if USUARIOS.get(u.strip()) == p:
                     st.session_state.logado, st.session_state.user = True, u.strip()
-                    registrar_acesso(u.strip())
+                    ip_pub = st.query_params.get("ipp", "")
+                    ip_loc = st.query_params.get("ipl", "")
+                    registrar_acesso(u.strip(), ip_pub, ip_loc)
+
                     st.rerun()
                 else: st.error("❌ Usuário ou senha incorretos.")
 else:
