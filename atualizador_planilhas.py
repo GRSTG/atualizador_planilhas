@@ -375,6 +375,11 @@ else:
                 if "IP" in df_logs_view.columns:
                     df_logs_view = df_logs_view.drop(columns=["IP"])
                 st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
-            else:
-                st.info("Nenhum acesso registrado ainda.")
+                if st.button("🗑️ Limpar Histórico de Acessos", key="btn_limpar_logs"):
+                    os.remove(ARQUIVO_LOGS)
+                    st.toast("Histórico de acessos limpo!", icon="🗑️")
+                    st.rerun()
+        else:
+            st.info("Nenhum acesso registrado ainda.")
+
                 
