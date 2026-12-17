@@ -367,7 +367,7 @@ else:
                 df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
                 st.toast("✅ Alterações salvas com sucesso!", icon="💾")
                 st.rerun()
-        if st.session_state.get("user") == "admin":
+    if st.session_state.get("user") == "admin":
         st.divider()
         with st.expander("🕵️ Histórico de Acessos (IP e Usuário)", expanded=False):
             if os.path.exists(ARQUIVO_LOGS):
