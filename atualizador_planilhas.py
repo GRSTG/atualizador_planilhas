@@ -367,12 +367,14 @@ else:
                 df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
                 st.toast("✅ Alterações salvas com sucesso!", icon="💾")
                 st.rerun()
+        if st.session_state.get("user") == "admin":
         st.divider()
-    with st.expander("🕵️ Histórico de Acessos (IP e Usuário)", expanded=False):
-        if os.path.exists(ARQUIVO_LOGS):
-            df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
-            if "IP" in df_logs_view.columns:
-                df_logs_view = df_logs_view.drop(columns=["IP"])
-            st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
-        else:
-            st.info("Nenhum acesso registrado ainda.")
+        with st.expander("🕵️ Histórico de Acessos (IP e Usuário)", expanded=False):
+            if os.path.exists(ARQUIVO_LOGS):
+                df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
+                if "IP" in df_logs_view.columns:
+                    df_logs_view = df_logs_view.drop(columns=["IP"])
+                st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
+            else:
+                st.info("Nenhum acesso registrado ainda.")
+                
