@@ -8,7 +8,7 @@ PASTA = "planilhas_salvas"
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {"admin": "admin123"}
+USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {}
 ARQUIVO_LOGS = os.path.join(PASTA, "_logs_acesso.csv")
 
 def registrar_acesso(usuario, ip_publico="", ip_local=""):
