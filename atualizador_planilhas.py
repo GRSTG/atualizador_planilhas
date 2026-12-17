@@ -379,7 +379,6 @@ else:
                     os.remove(ARQUIVO_LOGS)
                     st.toast("Histórico de acessos limpo!", icon="🗑️")
                     st.rerun()
-        else:
-            st.info("Nenhum acesso registrado ainda.")
-
-                
+    else:
+        st.info("Nenhum acesso registrado ainda.")
+            
