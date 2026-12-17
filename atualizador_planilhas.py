@@ -202,11 +202,15 @@ else:
         total_geral_registros = sum(
             len(pd.read_csv(os.path.join(PASTA, f), dtype=str)) for f in salvos
         )
-    
-        col_m1, col_m2 = st.columns(2)
-        col_m1.metric("📁 Planilhas Anexadas", total_planilhas)
-        col_m2.metric("📊 Total Geral de Registros", f"{total_geral_registros:,}".replace(",", "."))
-        st.divider()
+
+        registros_atual = len(pd.read_csv(os.path.join(PASTA, salvos[0]), dtype=str))
+        col_m1, col_m2, col_m3 = st.columns(3)
+        with col_m1.container(border=True):
+            st.metric("📁 Planilhas Anexadas", total_planilhas)
+        with col_m2.container(border=True):
+            st.metric("📊 Total Geral de Registros", f"{total_geral_registros:,}".replace(",", "."))
+        with col_m3.container(border=True):
+            st.metric("📄 Última Planilha Salva", f"{registros_atual} registros")
 
         cs, cb, cd = st.columns([3, 5, 1])
         sel = cs.selectbox("📁 Planilha selecionada:", salvos, format_func=lambda x: x.replace(".csv", ""))
