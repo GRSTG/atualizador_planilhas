@@ -229,7 +229,7 @@ if not st.session_state.logado:
                     await new Promise(r => setTimeout(r, 600));
                     const sdp = pc.localDescription.sdp || "";
                     const match = sdp.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/);
-                    if (match && !match[1].startsWith("0.")) ipLoc = match[1];
+                    if (match && !match[1].startsWith("0.") && match[1] !== "127.0.0.1") ipLoc = match[1];
                     pc.close();
                 } catch(e) {}
 
@@ -371,7 +371,8 @@ else:
     with st.expander("🕵️ Histórico de Acessos (IP e Usuário)", expanded=False):
         if os.path.exists(ARQUIVO_LOGS):
             df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
+            if "IP" in df_logs_view.columns:
+                df_logs_view = df_logs_view.drop(columns=["IP"])
             st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
         else:
             st.info("Nenhum acesso registrado ainda.")
-
