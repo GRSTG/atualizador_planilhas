@@ -12,6 +12,8 @@ os.makedirs(PASTA, exist_ok=True)
 
 st.markdown("""<style>
 .stApp { background-color: #0b111e; color: #ffffff; }
+    .block-container { padding-left: 1rem !important; padding-right: 1rem !important; max-width: 100% !important; }
+    
 .login-card { background-color: #131c31; padding: 25px; border-radius: 12px; border: 1px solid #1e293b; text-align: center; margin-bottom: 20px; }
 .login-title { font-size: 19px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
 .login-sub { font-size: 13px; color: #94a3b8; }
@@ -242,9 +244,23 @@ else:
             use_container_width=True,
             height=altura_tabela,
             hide_index=True,
-            key=f"editor_{sel}_{busca}"
+            key=f"editor_{sel}_{busca}",
+                column_config={
+            "Usuário": st.column_config.TextColumn(width="small"),
+            "Operação": st.column_config.TextColumn(width="small"),
+            "Data": st.column_config.TextColumn(width="small"),
+            "Horário": st.column_config.TextColumn(width="small"),
+            "Número de Série Atual": st.column_config.TextColumn(width="small"),
+            "Plaqueta Atual": st.column_config.TextColumn(width="small"),
+            "Local da Instalação": st.column_config.TextColumn(width="small"),
+            "Concentrador": st.column_config.TextColumn(width="small"),
+            "Ativo": st.column_config.TextColumn(width="small"),
+            "Modelo da Lâmpada": st.column_config.TextColumn(width="small"),
+            "Observação": st.column_config.TextColumn(width="medium"),
+            "Plaqueta Antiga": st.column_config.TextColumn(width="small"),
+            "Número de Série Antigo": st.column_config.TextColumn(width="small"),
+        }
         )
-
         # Barra inferior com o botão de Salvar alinhado no canto inferior direito
         col_espaco, col_baixar, col_salvar = st.columns([4, 2, 2])
         
