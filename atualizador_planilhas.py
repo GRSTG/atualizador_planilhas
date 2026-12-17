@@ -1,6 +1,5 @@
 import streamlit as st
 import pandas as pd
-import pdfplumber
 import io, os
 
 TITULO = "Telegestão | Manaus Luz"
