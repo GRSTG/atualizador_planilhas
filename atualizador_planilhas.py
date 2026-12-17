@@ -104,7 +104,7 @@ if "up_key" not in st.session_state: st.session_state.up_key = 0
 
 def ler_arquivo_flexivel(arq):
     if arq.name.lower().endswith(".csv"):
-conteudo = arq.getvalue()
+        conteudo = arq.getvalue()
         for enc in ["utf-8-sig", "utf-8", "latin1", "cp1252"]:
             try:
                 texto = conteudo.decode(enc)
