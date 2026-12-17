@@ -134,12 +134,12 @@ def tratar_planilha(df):
             df = df.drop(columns=["Numero de Serie Anterior"])
 
         if len(df.columns) >= 12:
-            # Padroniza os nomes das 12 primeiras colunas e MANTÉM todas as colunas extras (>12)
-            novas_colunas = colunas_oficiais + list(df.columns[12:])
+            # Padroniza os nomes das 13 primeiras colunas e MANTÉM todas as colunas extras (>13)
+            novas_colunas = colunas_oficiais + list(df.columns[13:])
             df.columns = novas_colunas
             return df
 
-    # Se tiver menos de 12 colunas, retorna todas limpas como vieram
+    # Se tiver menos de 13 colunas, retorna todas limpas como vieram
     return df
 
 if not st.session_state.logado:
@@ -166,7 +166,7 @@ else:
     st.divider()
 
     with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=True):
-        arq = st.file_uploader("Envie qualquer planilha (.csv ou .xlsx):", type=["csv", "xlsx"], key=f"up_{st.session_state.up_key}")
+        arq = st.file_uploader("Envie qualquer planilha (.csv, .pdf ou .xlsx):", type=["csv", "pdf", "xlsx"], key=f"up_{st.session_state.up_key}")
         if arq:
             try:
                 df_raw = ler_arquivo_flexivel(arq)
