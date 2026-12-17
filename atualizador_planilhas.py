@@ -158,7 +158,13 @@ def tratar_planilha(df):
                 df[col] = ""
         extras = [c for c in df.columns if c not in colunas_oficiais]
         df = df[colunas_oficiais + extras]
-    
+    # Remove duplicados apenas quando o campo não estiver vazio (mantém o mais recente/primeiro da lista)
+    for col_dup in ["Número de Série Atual", "Plaqueta Atual"]:
+        if col_dup in df.columns:
+            vazios = df[df[col_dup].astype(str).str.strip() == ""]
+            preenchidos = df[df[col_dup].astype(str).str.strip() != ""].drop_duplicates(subset=[col_dup], keep="first")
+            df = pd.concat([preenchidos, vazios], ignore_index=True)
+
     return df
 
 if not st.session_state.logado:
