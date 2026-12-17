@@ -156,21 +156,8 @@ def tratar_planilha(df):
                 df[col] = ""
         extras = [c for c in df.columns if c not in colunas_oficiais]
         df = df[colunas_oficiais + extras]
-
-
-
-
-
-
-
-
-
-
-
-
     
     return df
-
 
 if not st.session_state.logado:
     _, col_l, _ = st.columns([1, 1.5, 1])
@@ -211,6 +198,16 @@ else:
     if not salvos:
         st.info("📂 Nenhuma planilha anexada ainda. Envie um arquivo acima.")
     else:
+        total_planilhas = len(salvos)
+        total_geral_registros = sum(
+            len(pd.read_csv(os.path.join(PASTA, f), dtype=str)) for f in salvos
+        )
+    
+        col_m1, col_m2 = st.columns(2)
+        col_m1.metric("📁 Planilhas Anexadas", total_planilhas)
+        col_m2.metric("📊 Total Geral de Registros", f"{total_geral_registros:,}".replace(",", "."))
+        st.divider()
+
         cs, cb, cd = st.columns([3, 5, 1])
         sel = cs.selectbox("📁 Planilha selecionada:", salvos, format_func=lambda x: x.replace(".csv", ""))
         busca = cb.text_input("🔍 Pesquisar por Usuário, Número de Série, Plaqueta ou Concentrador:", placeholder="Digite e aperte Enter...")
