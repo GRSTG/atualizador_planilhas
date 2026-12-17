@@ -104,6 +104,18 @@ if "logado" not in st.session_state: st.session_state.logado = False
 if "up_key" not in st.session_state: st.session_state.up_key = 0
 
 def ler_arquivo_flexivel(arq):
+        if arq.name.lower().endswith(".pdf"):
+        linhas_pdf = []
+        with pdfplumber.open(arq) as pdf:
+            for pagina in pdf.pages:
+                for tabela in pagina.extract_tables():
+                    for linha in tabela:
+                        if linha and any(c for c in linha):
+                            linhas_pdf.append([str(c).replace("\n", " ").strip() if c else "" for c in linha])
+        if not linhas_pdf:
+            raise ValueError("Nenhuma tabela encontrada no PDF.")
+        return pd.DataFrame(linhas_pdf[1:], columns=linhas_pdf[0])
+
     if arq.name.lower().endswith(".csv"):
         conteudo = arq.getvalue()
         for enc in ["utf-8-sig", "utf-8", "latin1", "cp1252"]:
