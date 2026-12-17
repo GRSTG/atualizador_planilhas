@@ -120,8 +120,8 @@ def tratar_planilha(df):
 
     # Remove colunas totalmente vazias sem nome (ex: Unnamed: 15)
     df = df.loc[:, ~(df.columns.str.startswith("Unnamed") & (df == "").all())]
-        # Corrige deslocamento de Data/Horário e renomeia colunas antigas (ex: Rede 44-42)
-        if "Operação" in df.columns and df["Operação"].astype(str).str.contains(r"\d{2}/\d{2}/\d{4}", na=False).any():
+    # Corrige deslocamento de Data/Horário e renomeia colunas antigas (ex: Rede 44-42)
+    if "Operação" in df.columns and df["Operação"].astype(str).str.contains(r"\d{2}/\d{2}/\d{4}", na=False).any():
         datas = df["Operação"].copy()
         horas = df["Data"].copy() if "Data" in df.columns else ""
         df["Operação"] = "update"
