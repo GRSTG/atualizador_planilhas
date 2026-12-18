@@ -416,8 +416,11 @@ if st.session_state.get("user") == "admin":
         if os.path.exists(ARQUIVO_LOGS_ACOES):
             df_acoes_view = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
             st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
+            if st.button("🗑️ Limpar Histórico de Edições", key="btn_limpar_acoes"):
+                os.remove(ARQUIVO_LOGS_ACOES)
+                st.rerun()
         else:
             st.info("Nenhuma edição ou inserção registrada ainda.")
-    
+
     elif chave_digitada:
         st.error("Chave incorreta.")            
