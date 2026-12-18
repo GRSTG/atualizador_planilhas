@@ -41,7 +41,22 @@ def registrar_acesso(usuario, ip_publico="", ip_local=""):
         df_logs = novo_log
 
     df_logs.to_csv(ARQUIVO_LOGS, index=False, encoding="utf-8-sig")
+ARQUIVO_LOGS_ACOES = os.path.join(PASTA, "_logs_acoes.csv")
 
+def registrar_acao_planilha(usuario, acao, planilha):
+    agora = datetime.now(ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M:%S")
+    novo_log = pd.DataFrame([{
+        "Data/Hora": agora,
+        "Usuário": usuario,
+        "Ação": acao,
+        "Planilha": planilha
+    }])
+    if os.path.exists(ARQUIVO_LOGS_ACOES):
+        df_logs = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
+        df_logs = pd.concat([novo_log, df_logs], ignore_index=True)
+    else:
+        df_logs = novo_log
+    df_logs.to_csv(ARQUIVO_LOGS_ACOES, index=False, encoding="utf-8-sig")
 
 
 st.set_page_config(page_title="Telegestão - Manaus Luz", page_icon="💡", layout="wide")
