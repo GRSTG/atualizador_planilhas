@@ -282,7 +282,7 @@ else:
         st.rerun()
     st.divider()
 
-    with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=True):
+    with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=False):
         arq = st.file_uploader("Envie qualquer planilha (.csv ou .xlsx):", type=["csv", "xlsx"], key=f"up_{st.session_state.up_key}")
         if arq:
             try:
