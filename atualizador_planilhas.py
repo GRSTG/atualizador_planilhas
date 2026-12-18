@@ -291,6 +291,7 @@ else:
                 nome = os.path.splitext(arq.name)[0]
                 df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
                 st.success(f"Tudo certo! Relatório salvo com sucesso - {nome} ({df_ok.shape[0]} linhas e {df_ok.shape[1]} colunas).")
+                registrar_acao_planilha(st.session_state.get("user", ""), "Anexou Nova Planilha", f"{nome}.csv")
             except Exception as e:
                 st.error(f"Erro ao ler o arquivo: {e}")
 
@@ -391,23 +392,33 @@ else:
                 df_final = df_editado_limpo
             
             df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
+            registrar_acao_planilha(st.session_state.get("user", ""), "Editou / Salvou Planilha", sel)
+
             st.toast("✅ Alterações salvas com sucesso!", icon="💾")
             st.rerun()
-        if st.session_state.get("user") == "admin":
-            st.divider()
-            with st.expander("🔒 Área Restrita", expanded=False):
-                senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
-                chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
+if st.session_state.get("user") == "admin":
+    st.divider()
+    with st.expander("🔒 Área Restrita", expanded=False):
+        senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
+        chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
 
-            if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
-                if os.path.exists(ARQUIVO_LOGS):
-                    df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
-                    if "IP" in df_logs_view.columns:
-                        df_logs_view = df_logs_view.drop(columns=["IP"])
-                    st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
-                    if st.button("🗑️ Limpar Histórico de Acessos", key="btn_limpar_logs"):
-                        os.remove(ARQUIVO_LOGS)
-                        st.toast("Histórico de acessos limpo!", icon="🗑️")
-                        st.rerun()     
-            elif chave_digitada:
-                st.error("Chave incorreta.")            
+    if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
+if os.path.exists(ARQUIVO_LOGS):
+            df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
+            if "IP" in df_logs_view.columns:
+                df_logs_view = df_logs_view.drop(columns=["IP"])
+            st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
+            if st.button("🗑️ Limpar Histórico de Acessos", key="btn_limpar_logs"):
+                os.remove(ARQUIVO_LOGS)
+                st.toast("Histórico de acessos limpo!", icon="🗑️")
+                st.rerun()
+st.divider()
+st.subheader("📝 Histórico de Edições e Inserções")
+if os.path.exists(ARQUIVO_LOGS_ACOES):
+    df_acoes_view = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
+    st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
+else:
+    st.info("Nenhuma edição ou inserção registrada ainda.")
+
+    elif chave_digitada:
+        st.error("Chave incorreta.")            
