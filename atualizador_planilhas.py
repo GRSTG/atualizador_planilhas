@@ -349,8 +349,8 @@ else:
         }
         )
         if not pode_excluir and len(df_editado) < len(df_show):
-        st.error("🚫 Você não tem permissão para excluir linhas da planilha.")
-        st.stop()
+            st.error("🚫 Você não tem permissão para excluir linhas da planilha.")
+            st.stop()
 
         # Barra inferior com o botão de Salvar alinhado no canto inferior direito
         col_espaco, col_baixar, col_salvar = st.columns([4, 2, 2])
