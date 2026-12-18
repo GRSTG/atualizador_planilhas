@@ -403,7 +403,7 @@ if st.session_state.get("user") == "admin":
         chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
 
     if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
-if os.path.exists(ARQUIVO_LOGS):
+    if os.path.exists(ARQUIVO_LOGS):
             df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
             if "IP" in df_logs_view.columns:
                 df_logs_view = df_logs_view.drop(columns=["IP"])
@@ -412,13 +412,13 @@ if os.path.exists(ARQUIVO_LOGS):
                 os.remove(ARQUIVO_LOGS)
                 st.toast("Histórico de acessos limpo!", icon="🗑️")
                 st.rerun()
-st.divider()
-st.subheader("📝 Histórico de Edições e Inserções")
-if os.path.exists(ARQUIVO_LOGS_ACOES):
-    df_acoes_view = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
-    st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
-else:
-    st.info("Nenhuma edição ou inserção registrada ainda.")
+    st.divider()
+    st.subheader("📝 Histórico de Edições e Inserções")
+    if os.path.exists(ARQUIVO_LOGS_ACOES):
+        df_acoes_view = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
+        st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
+    else:
+        st.info("Nenhuma edição ou inserção registrada ainda.")
 
     elif chave_digitada:
         st.error("Chave incorreta.")            
