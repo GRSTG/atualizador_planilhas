@@ -9,8 +9,9 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {}
-# Exemplo: apenas esses usuários terão acesso ao botão e função de excluir
-ADMINS = ["admin", "gerente"] 
+# Coloque aqui os logins exatos (iguais aos do st.secrets) que PODEM excluir
+ADMINS = ["admin", "gerente"] # Coloque aqui os usuários que podem excluir
+
 ARQUIVO_LOGS = os.path.join(PASTA, "_logs_acesso.csv")
 
 def registrar_acesso(usuario, ip_publico="", ip_local=""):
@@ -301,6 +302,10 @@ else:
         busca = cb.text_input("🔍 Pesquisar por Usuário, Número de Série, Plaqueta ou Concentrador:", placeholder="Digite e aperte Enter...")
         cd.write("")
         cd.write("")
+    usuario_atual = st.session_state.get("user", "")
+    pode_excluir = usuario_atual in ADMINS
+
+    if pode_excluir:
         if cd.button("🗑️ Excluir", use_container_width=True):
             os.remove(os.path.join(PASTA, sel))
             st.session_state.up_key += 1
@@ -343,6 +348,10 @@ else:
             "Número de Série Antigo": st.column_config.TextColumn(width=115),
         }
         )
+        if not pode_excluir and len(df_editado) < len(df_show):
+        st.error("🚫 Você não tem permissão para excluir linhas da planilha.")
+        st.stop()
+
         # Barra inferior com o botão de Salvar alinhado no canto inferior direito
         col_espaco, col_baixar, col_salvar = st.columns([4, 2, 2])
         
@@ -369,9 +378,9 @@ else:
                 df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
                 st.toast("✅ Alterações salvas com sucesso!", icon="💾")
                 st.rerun()
-    if st.session_state.get("user") == "admin":
-        st.divider()
-        with st.expander("🔒 Área Restrita", expanded=False):
+        if st.session_state.get("user") == "admin":
+            st.divider()
+            with st.expander("🔒 Área Restrita", expanded=False):
             senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
             chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
 
