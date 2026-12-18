@@ -330,8 +330,8 @@ else:
             st.session_state.up_key += 1
             st.rerun()
 
-        caminho_arquivo = os.path.join(PASTA, sel)
-        df_completo = pd.read_csv(caminho_arquivo, dtype=str).fillna("")
+    caminho_arquivo = os.path.join(PASTA, sel)
+    df_completo = pd.read_csv(caminho_arquivo, dtype=str).fillna("")
         
     if busca.strip():
         t = busca.strip().lower()
