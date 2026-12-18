@@ -57,6 +57,37 @@ def registrar_acao_planilha(usuario, acao, planilha):
     else:
         df_logs = novo_log
     df_logs.to_csv(ARQUIVO_LOGS_ACOES, index=False, encoding="utf-8-sig")
+def descrever_alteracoes(df_antes, df_depois):
+    antes = df_antes.fillna("").astype(str).reset_index(drop=True)
+    depois = df_depois.fillna("").astype(str).reset_index(drop=True)
+    detalhes = []
+
+    if len(depois) > len(antes):
+        novas = depois.iloc[len(antes):]
+        for _, row in novas.iterrows():
+            vals = [f"{c}: {v}" for c, v in row.items() if str(v).strip() != ""]
+            resumo = ", ".join(vals[:4]) if vals else "linha em branco"
+            detalhes.append(f"Criou linha ({resumo})")
+    elif len(depois) < len(antes):
+        detalhes.append(f"Excluiu {len(antes) - len(depois)} linha(s)")
+
+    min_len = min(len(antes), len(depois))
+    for i in range(min_len):
+        for col in antes.columns:
+            if col in depois.columns:
+                v_ant = str(antes.at[i, col]).strip()
+                v_nov = str(depois.at[i, col]).strip()
+                if v_ant != v_nov:
+                    if v_nov == "":
+                        detalhes.append(f"Apagou célula [{col}] (era '{v_ant}')")
+                    elif v_ant == "":
+                        detalhes.append(f"Preencheu [{col}]: '{v_nov}'")
+                    else:
+                        detalhes.append(f"Alterou [{col}]: '{v_ant}' ➔ '{v_nov}'")
+
+    if not detalhes:
+        return "Salvou sem alterações de conteúdo"
+    return " | ".join(detalhes[:5]) + (" ..." if len(detalhes) > 5 else "")
 
 st.set_page_config(page_title="Telegestão - Manaus Luz", page_icon="💡", layout="wide")
 os.makedirs(PASTA, exist_ok=True)
@@ -391,7 +422,8 @@ else:
             else:
                 df_final = df_editado_limpo              
             df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
-            registrar_acao_planilha(st.session_state.get("user", ""), "Editou / Salvou Planilha", sel)
+            resumo_edicao = descrever_alteracoes(df_show, df_editado_limpo)
+            registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
 
             st.toast("✅ Alterações salvas com sucesso!", icon="💾")
             st.rerun()
