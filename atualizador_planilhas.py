@@ -333,12 +333,12 @@ else:
         caminho_arquivo = os.path.join(PASTA, sel)
         df_completo = pd.read_csv(caminho_arquivo, dtype=str).fillna("")
         
-        if busca.strip():
-            t = busca.strip().lower()
-            mask = df_completo.apply(lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(), axis=1)
-            df_show = df_completo[mask].copy()
-        else:
-            df_show = df_completo.copy()
+    if busca.strip():
+        t = busca.strip().lower()
+        mask = df_completo.apply(lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(), axis=1)
+        df_show = df_completo[mask].copy()
+    else:
+        df_show = df_completo.copy()
     st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
     
     # Ajusta a altura automaticamente para não gerar espaço vazio quando há poucos registros
