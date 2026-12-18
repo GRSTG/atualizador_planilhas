@@ -403,7 +403,7 @@ if st.session_state.get("user") == "admin":
         chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
 
     if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
-    if os.path.exists(ARQUIVO_LOGS):
+        if os.path.exists(ARQUIVO_LOGS):
             df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
             if "IP" in df_logs_view.columns:
                 df_logs_view = df_logs_view.drop(columns=["IP"])
