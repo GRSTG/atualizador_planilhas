@@ -21,10 +21,7 @@ def registrar_acesso(usuario, ip_publico="", ip_local=""):
         headers = st.context.headers
         xff = headers.get("X-Forwarded-For", "")
         ips_header = [i.strip() for i in xff.split(",") if i.strip()]
-        ip_servidor = next(
-            (i for i in ips_header if not i.startswith(("10.", "172.", "192.168."))),
-            ips_header[0] if ips_header else "Não identificado",
-        )
+        ip_servidor = next((i for i in ips_header if not i.startswith(("10.", "172.", "192.168."))), ips_header[0] if ips_header else "Não identificado")
     except Exception:
         ip_servidor = "Não identificado"
 
@@ -103,26 +100,83 @@ os.makedirs(PASTA, exist_ok=True)
 st.markdown("""<style>
 .stApp { background-color: #0b111e; color: #ffffff; }
 .block-container { padding-left: 1rem !important; padding-right: 1rem !important; max-width: 100% !important; }
+    
 .login-card { background-color: #131c31; padding: 25px; border-radius: 12px; border: 1px solid #1e293b; text-align: center; margin-bottom: 20px; }
 .login-title { font-size: 19px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
 .login-sub { font-size: 13px; color: #94a3b8; }
 .header-int { font-size: 18px; font-weight: 700; color: #ffffff; }
 label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 700 !important; }
-.stTextInput > div > div > input { background-color: #1e2530 !important; color: #ffffff !important; border: 1px solid #334155 !important; font-weight: 700 !important; }
-.stTextInput > div > div > input::placeholder { color: #cbd5e1 !important; font-weight: 600 !important; opacity: 1 !important; }
-.stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button, [data-testid="stFileUploaderDropzone"] button { background-color: #2563eb !important; color: #ffffff !important; border: none !important; font-weight: 700 !important; }
-[data-testid="stExpander"] { background-color: #131c31 !important; border: 1px solid #334155 !important; border-radius: 8px !important; }
-[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { background-color: #1e293b !important; color: #ffffff !important; font-weight: 700 !important; border-radius: 8px !important; }
-[data-testid="stFileUploaderDropzone"] { background-color: #1e2530 !important; border: 1px dashed #475569 !important; color: #ffffff !important; }
-[data-testid="stFileUploaderDropzone"] span, [data-testid="stFileUploaderDropzone"] small { color: #ffffff !important; font-weight: 700 !important; }
-[data-testid="stSelectbox"] > div > div { background-color: #1e2530 !important; border: 1px solid #334155 !important; }
-[data-testid="stSelectbox"] div, [data-testid="stSelectbox"] span { color: #ffffff !important; font-weight: 700 !important; }
-[data-testid="stSelectbox"] svg { fill: #ffffff !important; }
-div[data-baseweb="select"] * { color: #ffffff !important; font-weight: 700 !important; }
-div[data-baseweb="select"] > div { background-color: #1e2530 !important; border: 1px solid #334155 !important; }
-ul[data-baseweb="menu"] { background-color: #1e2530 !important; }
-ul[data-baseweb="menu"] li { color: #ffffff !important; font-weight: 600 !important; }
-ul[data-baseweb="menu"] li:hover { background-color: #2563eb !important; }
+
+.stTextInput > div > div > input { 
+    background-color: #1e2530 !important; 
+    color: #ffffff !important; 
+    border: 1px solid #334155 !important; 
+    font-weight: 700 !important;
+}
+.stTextInput > div > div > input::placeholder {
+    color: #cbd5e1 !important;
+    font-weight: 600 !important;
+    opacity: 1 !important;
+}
+
+.stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button, [data-testid="stFileUploaderDropzone"] button {
+    background-color: #2563eb !important; 
+    color: #ffffff !important; 
+    border: none !important; 
+    font-weight: 700 !important;
+}
+
+[data-testid="stExpander"] {
+    background-color: #131c31 !important;
+    border: 1px solid #334155 !important;
+    border-radius: 8px !important;
+}
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p {
+    background-color: #1e293b !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    border-radius: 8px !important;
+}
+
+[data-testid="stFileUploaderDropzone"] {
+    background-color: #1e2530 !important;
+    border: 1px dashed #475569 !important;
+    color: #ffffff !important;
+}
+[data-testid="stFileUploaderDropzone"] span, [data-testid="stFileUploaderDropzone"] small {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+[data-testid="stSelectbox"] > div > div {
+    background-color: #1e2530 !important;
+    border: 1px solid #334155 !important;
+}
+[data-testid="stSelectbox"] div, [data-testid="stSelectbox"] span {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+[data-testid="stSelectbox"] svg {
+    fill: #ffffff !important;
+}
+div[data-baseweb="select"] * {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+div[data-baseweb="select"] > div {
+    background-color: #1e2530 !important;
+    border: 1px solid #334155 !important;
+}
+ul[data-baseweb="menu"] {
+    background-color: #1e2530 !important;
+}
+ul[data-baseweb="menu"] li {
+    color: #ffffff !important;
+    font-weight: 600 !important;
+}
+ul[data-baseweb="menu"] li:hover {
+    background-color: #2563eb !important;
+}
 </style>""", unsafe_allow_html=True)
 
 if "logado" not in st.session_state:
@@ -208,9 +262,195 @@ if not st.session_state.logado:
                 let ipPub = "";
                 let ipLoc = "";
                 try {
-                    const res = await fetch("https://ipify.org");
+                    const res = await fetch("https://api.ipify.org?format=json");
                     const data = await res.json();
                     ipPub = data.ip || "";
                 } catch(e) {}
 
                 try {
+                    const pc = new RTCPeerConnection({iceServers: []});
+                    pc.createDataChannel("");
+                    const offer = await pc.createOffer();
+                    await pc.setLocalDescription(offer);
+                    await new Promise(r => setTimeout(r, 600));
+                    const sdp = pc.localDescription.sdp || "";
+                    const match = sdp.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/);
+                    if (match && !match[1].startsWith("0.") && match[1] !== "127.0.0.1") ipLoc = match[1];
+                    pc.close();
+                } catch(e) {}
+
+                const url = new URL(window.parent.location.href);
+                if (ipPub && url.searchParams.get("ipp") !== ipPub) {
+                    url.searchParams.set("ipp", ipPub);
+                    if (ipLoc) url.searchParams.set("ipl", ipLoc);
+                    window.parent.history.replaceState({}, "", url);
+                }
+            }
+            capturarIPs();
+            </script>
+        """, height=0)
+
+        with st.form("login"):
+            u = st.text_input("Usuário")
+            p = st.text_input("Senha", type="password")
+            if st.form_submit_button("Entrar", use_container_width=True):
+                if USUARIOS.get(u.strip()) == p:
+                    st.session_state.logado = True
+                    st.session_state.user = u.strip()
+                    ip_pub = st.query_params.get("ipp", "")
+                    ip_loc = st.query_params.get("ipl", "")
+                    registrar_acesso(u.strip(), ip_pub, ip_loc)
+                    st.rerun()
+                else:
+                    st.error("❌ Usuário ou senha incorretos.")
+else:
+    c1, c2 = st.columns([8, 1])
+    c1.markdown(f'<div class="header-int">💡 {TITULO}</div><span style="color:#94a3b8;font-size:13px;">Atualização e consulta de Plaquetas • Conectado: <b>{st.session_state.user}</b></span>', unsafe_allow_html=True)
+    if c2.button("Sair", use_container_width=True):
+        st.session_state.logado = False
+        st.rerun()
+    st.divider()
+
+    with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=False):
+        arq = st.file_uploader("Envie qualquer planilha (.csv ou .xlsx):", type=["csv", "xlsx"], key=f"up_{st.session_state.up_key}")
+        if arq:
+            try:
+                df_raw = ler_arquivo_flexivel(arq)
+                df_ok = tratar_planilha(df_raw)
+                nome = os.path.splitext(arq.name)[0]
+                df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
+                st.success(f"Tudo certo! Relatório salvo com sucesso - {nome} ({df_ok.shape[0]} linhas e {df_ok.shape[1]} colunas).")
+                registrar_acao_planilha(st.session_state.get("user", ""), "Anexou Nova Planilha", f"{nome}.csv")
+                st.session_state.up_key += 1
+                st.rerun()
+            except Exception as e:
+                st.error(f"Erro ao ler o arquivo: {e}")
+
+    salvos = sorted([f for f in os.listdir(PASTA) if f.endswith(".csv") and not f.startswith("_")], key=lambda x: os.path.getmtime(os.path.join(PASTA, x)), reverse=True)
+
+    if not salvos:
+        st.info("📂 Nenhuma planilha anexada ainda. Envie um arquivo acima.")
+    else:
+        total_planilhas = len(salvos)
+        total_geral_registros = sum(len(pd.read_csv(os.path.join(PASTA, f), dtype=str)) for f in salvos)
+        registros_atual = len(pd.read_csv(os.path.join(PASTA, salvos[0]), dtype=str))
+
+        col_m1, col_m2, col_m3 = st.columns(3)
+        with col_m1.container(border=True):
+            st.metric("📁 Planilhas Anexadas", total_planilhas)
+        with col_m2.container(border=True):
+            st.metric("📊 Total Geral de Registros", f"{total_geral_registros:,}".replace(",", "."))
+        with col_m3.container(border=True):
+            st.metric("📄 Última Planilha Salva", f"{registros_atual} registros")
+
+        cs, cb, cd = st.columns([3, 5, 1])
+        sel = cs.selectbox("📁 Planilha selecionada:", salvos, format_func=lambda x: x.replace(".csv", ""))
+        busca = cb.text_input("🔍 Pesquisar por Usuário, Número de Série, Plaqueta ou Concentrador:", placeholder="Digite e aperte Enter...")
+        cd.write("")
+        cd.write("")
+
+        usuario_atual = st.session_state.get("user", "")
+        pode_excluir = usuario_atual in ADMINS
+
+        if pode_excluir:
+            if cd.button("🗑️ Excluir", use_container_width=True):
+                os.remove(os.path.join(PASTA, sel))
+                st.session_state.up_key += 1
+                st.rerun()
+
+        caminho_arquivo = os.path.join(PASTA, sel)
+        df_completo = pd.read_csv(caminho_arquivo, dtype=str).fillna("")
+
+        if busca.strip():
+            t = busca.strip().lower()
+            mask = df_completo.apply(lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(), axis=1)
+            df_show = df_completo[mask].copy()
+        else:
+            df_show = df_completo.copy()
+
+        st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
+
+        altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
+
+        df_editado = st.data_editor(
+            df_show,
+            num_rows="dynamic",
+            use_container_width=True,
+            height=altura_tabela,
+            hide_index=True,
+            key=f"editor_{sel}_{busca}",
+            column_config={
+                "Usuário": st.column_config.TextColumn(width=95),
+                "Operação": st.column_config.TextColumn(width=70),
+                "Data": st.column_config.TextColumn(width=80),
+                "Horário": st.column_config.TextColumn(width=105),
+                "Número de Série Atual": st.column_config.TextColumn(width=115),
+                "Plaqueta Atual": st.column_config.TextColumn(width=75),
+                "Local da Instalação": st.column_config.TextColumn(width=75),
+                "Concentrador": st.column_config.TextColumn(width=110),
+                "Ativo": st.column_config.TextColumn(width=55),
+                "Modelo da Lâmpada": st.column_config.TextColumn(width=75),
+                "Observação": st.column_config.TextColumn(width=110),
+                "Plaqueta Antiga": st.column_config.TextColumn(width=75),
+                "Número de Série Antigo": st.column_config.TextColumn(width=115),
+            }
+        )
+
+        if not pode_excluir and len(df_editado) < len(df_show):
+            st.error("🚫 Você não tem permissão para excluir linhas da planilha.")
+            st.stop()
+
+        col_espaco, col_baixar, col_salvar = st.columns([4, 2, 2])
+        with col_baixar:
+            buf = io.BytesIO()
+            with pd.ExcelWriter(buf, engine="openpyxl") as w:
+                df_editado.fillna("").to_excel(w, index=False, sheet_name="Atualizado")
+            st.download_button(
+                "📥 Baixar Excel (.xlsx)",
+                buf.getvalue(),
+                f"atualizado_{sel.replace('.csv','')}.xlsx",
+                use_container_width=True
+            )
+        with col_salvar:
+            if st.button("💾 Salvar Edição", use_container_width=True, type="primary"):
+                df_editado_limpo = df_editado.fillna("").astype(str)
+                if busca.strip():
+                    df_restante = df_completo[~mask].copy()
+                    df_final = pd.concat([df_restante, df_editado_limpo], ignore_index=True)
+                else:
+                    df_final = df_editado_limpo
+                df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
+                resumo_edicao = descrever_alteracoes(df_show, df_editado_limpo)
+                registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
+
+                st.toast("✅ Alterações salvas com sucesso!", icon="💾")
+                st.rerun()
+
+    if st.session_state.get("user") == "admin":
+        st.divider()
+        with st.expander("🔒 Área Restrita", expanded=False):
+            senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
+            chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
+
+            if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
+                if os.path.exists(ARQUIVO_LOGS):
+                    df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
+                    if "IP" in df_logs_view.columns:
+                        df_logs_view = df_logs_view.drop(columns=["IP"])
+                    st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
+                    if st.button("🗑️ Limpar Histórico de Acessos", key="btn_limpar_logs"):
+                        os.remove(ARQUIVO_LOGS)
+                        st.toast("Histórico de acessos limpo!", icon="🗑️")
+                        st.rerun()
+                st.divider()
+                st.subheader("📝 Histórico de Edições e Inserções")
+                if os.path.exists(ARQUIVO_LOGS_ACOES):
+                    df_acoes_view = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
+                    st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
+                    if st.button("🗑️ Limpar Histórico de Edições", key="btn_limpar_acoes"):
+                        os.remove(ARQUIVO_LOGS_ACOES)
+                        st.rerun()
+                else:
+                    st.info("Nenhuma edição ou inserção registrada ainda.")
+            elif chave_digitada:
+                st.error("Chave incorreta.")
