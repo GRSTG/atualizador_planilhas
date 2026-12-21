@@ -10,7 +10,7 @@ SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluç
 PASTA = "planilhas_salvas"
 
 USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {}
-ADMINS = ["admin", "gerente"]  # Logins exatos que podem excluir
+ADMINS = ["admin", "gerente"]
 
 ARQUIVO_LOGS = os.path.join(PASTA, "_logs_acesso.csv")
 ARQUIVO_LOGS_ACOES = os.path.join(PASTA, "_logs_acoes.csv")
@@ -32,16 +32,12 @@ def registrar_acesso(usuario, ip_publico="", ip_local=""):
     ip_loc_final = ip_local.strip() if ip_local.strip() else "Bloqueado pelo navegador"
 
     agora = datetime.now(ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M:%S")
-    novo_log = pd.DataFrame(
-        [
-            {
-                "Data/Hora": agora,
-                "Usuário": usuario,
-                "IP Público": ip_pub_final,
-                "IP Rede Local": ip_loc_final,
-            }
-        ]
-    )
+    novo_log = pd.DataFrame([{
+        "Data/Hora": agora,
+        "Usuário": usuario,
+        "IP Público": ip_pub_final,
+        "IP Rede Local": ip_loc_final
+    }])
 
     if os.path.exists(ARQUIVO_LOGS):
         df_logs = pd.read_csv(ARQUIVO_LOGS, dtype=str)
@@ -54,16 +50,12 @@ def registrar_acesso(usuario, ip_publico="", ip_local=""):
 
 def registrar_acao_planilha(usuario, acao, planilha):
     agora = datetime.now(ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M:%S")
-    novo_log = pd.DataFrame(
-        [
-            {
-                "Data/Hora": agora,
-                "Usuário": usuario,
-                "Ação": acao,
-                "Planilha": planilha,
-            }
-        ]
-    )
+    novo_log = pd.DataFrame([{
+        "Data/Hora": agora,
+        "Usuário": usuario,
+        "Ação": acao,
+        "Planilha": planilha
+    }])
     if os.path.exists(ARQUIVO_LOGS_ACOES):
         df_logs = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
         df_logs = pd.concat([novo_log, df_logs], ignore_index=True)
@@ -78,7 +70,7 @@ def descrever_alteracoes(df_antes, df_depois):
     detalhes = []
 
     if len(depois) > len(antes):
-        novas = depois.iloc[len(antes) :]
+        novas = depois.iloc[len(antes):]
         for _, row in novas.iterrows():
             vals = [f"{c}: {v}" for c, v in row.items() if str(v).strip() != ""]
             resumo = ", ".join(vals[:4]) if vals else "linha em branco"
@@ -108,96 +100,30 @@ def descrever_alteracoes(df_antes, df_depois):
 st.set_page_config(page_title="Telegestão - Manaus Luz", page_icon="💡", layout="wide")
 os.makedirs(PASTA, exist_ok=True)
 
-st.markdown(
-    """<style>
+st.markdown("""<style>
 .stApp { background-color: #0b111e; color: #ffffff; }
 .block-container { padding-left: 1rem !important; padding-right: 1rem !important; max-width: 100% !important; }
-    
 .login-card { background-color: #131c31; padding: 25px; border-radius: 12px; border: 1px solid #1e293b; text-align: center; margin-bottom: 20px; }
 .login-title { font-size: 19px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
 .login-sub { font-size: 13px; color: #94a3b8; }
 .header-int { font-size: 18px; font-weight: 700; color: #ffffff; }
 label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 700 !important; }
-
-/* Inputs de texto e texto de exemplo (placeholder) */
-.stTextInput > div > div > input { 
-    background-color: #1e2530 !important; 
-    color: #ffffff !important; 
-    border: 1px solid #334155 !important; 
-    font-weight: 700 !important;
-}
-.stTextInput > div > div > input::placeholder {
-    color: #cbd5e1 !important;
-    font-weight: 600 !important;
-    opacity: 1 !important;
-}
-
-/* Todos os botões */
-.stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button, [data-testid="stFileUploaderDropzone"] button {
-    background-color: #2563eb !important; 
-    color: #ffffff !important; 
-    border: none !important; 
-    font-weight: 700 !important;
-}
-
-/* Quadro do Expander (➕ Anexar Nova Planilha) */
-[data-testid="stExpander"] {
-    background-color: #131c31 !important;
-    border: 1px solid #334155 !important;
-    border-radius: 8px !important;
-}
-[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p {
-    background-color: #1e293b !important;
-    color: #ffffff !important;
-    font-weight: 700 !important;
-    border-radius: 8px !important;
-}
-
-/* Quadro de Upload (200MB per file...) */
-[data-testid="stFileUploaderDropzone"] {
-    background-color: #1e2530 !important;
-    border: 1px dashed #475569 !important;
-    color: #ffffff !important;
-}
-[data-testid="stFileUploaderDropzone"] span, [data-testid="stFileUploaderDropzone"] small {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
-
-/* Quadro de Seleção (Planilha selecionada) e texto interno */
-[data-testid="stSelectbox"] > div > div {
-    background-color: #1e2530 !important;
-    border: 1px solid #334155 !important;
-}
-[data-testid="stSelectbox"] div, [data-testid="stSelectbox"] span {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
-[data-testid="stSelectbox"] svg {
-    fill: #ffffff !important;
-}
-/* Corrige o texto interno e a lista suspensa da Planilha selecionada */
-div[data-baseweb="select"] * {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
-div[data-baseweb="select"] > div {
-    background-color: #1e2530 !important;
-    border: 1px solid #334155 !important;
-}
-ul[data-baseweb="menu"] {
-    background-color: #1e2530 !important;
-}
-ul[data-baseweb="menu"] li {
-    color: #ffffff !important;
-    font-weight: 600 !important;
-}
-ul[data-baseweb="menu"] li:hover {
-    background-color: #2563eb !important;
-}
-</style>""",
-    unsafe_allow_html=True,
-)
+.stTextInput > div > div > input { background-color: #1e2530 !important; color: #ffffff !important; border: 1px solid #334155 !important; font-weight: 700 !important; }
+.stTextInput > div > div > input::placeholder { color: #cbd5e1 !important; font-weight: 600 !important; opacity: 1 !important; }
+.stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button, [data-testid="stFileUploaderDropzone"] button { background-color: #2563eb !important; color: #ffffff !important; border: none !important; font-weight: 700 !important; }
+[data-testid="stExpander"] { background-color: #131c31 !important; border: 1px solid #334155 !important; border-radius: 8px !important; }
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p { background-color: #1e293b !important; color: #ffffff !important; font-weight: 700 !important; border-radius: 8px !important; }
+[data-testid="stFileUploaderDropzone"] { background-color: #1e2530 !important; border: 1px dashed #475569 !important; color: #ffffff !important; }
+[data-testid="stFileUploaderDropzone"] span, [data-testid="stFileUploaderDropzone"] small { color: #ffffff !important; font-weight: 700 !important; }
+[data-testid="stSelectbox"] > div > div { background-color: #1e2530 !important; border: 1px solid #334155 !important; }
+[data-testid="stSelectbox"] div, [data-testid="stSelectbox"] span { color: #ffffff !important; font-weight: 700 !important; }
+[data-testid="stSelectbox"] svg { fill: #ffffff !important; }
+div[data-baseweb="select"] * { color: #ffffff !important; font-weight: 700 !important; }
+div[data-baseweb="select"] > div { background-color: #1e2530 !important; border: 1px solid #334155 !important; }
+ul[data-baseweb="menu"] { background-color: #1e2530 !important; }
+ul[data-baseweb="menu"] li { color: #ffffff !important; font-weight: 600 !important; }
+ul[data-baseweb="menu"] li:hover { background-color: #2563eb !important; }
+</style>""", unsafe_allow_html=True)
 
 if "logado" not in st.session_state:
     st.session_state.logado = False
@@ -211,9 +137,7 @@ def ler_arquivo_flexivel(arq):
         for enc in ["utf-8-sig", "utf-8", "latin1", "cp1252"]:
             try:
                 texto = conteudo.decode(enc)
-                return pd.read_csv(
-                    io.StringIO(texto), sep=None, engine="python", dtype=str, index_col=False
-                )
+                return pd.read_csv(io.StringIO(texto), sep=None, engine="python", dtype=str, index_col=False)
             except Exception:
                 continue
         return pd.read_csv(arq, dtype=str, index_col=False)
@@ -224,52 +148,27 @@ def tratar_planilha(df):
     df = df.copy()
     df.columns = [str(c).strip() for c in df.columns]
     for c in df.columns:
-        df[c] = (
-            df[c]
-            .astype(str)
-            .str.strip()
-            .replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
-        )
+        df[c] = df[c].astype(str).str.strip().replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
 
-    # Remove colunas totalmente vazias sem nome (ex: Unnamed: 15)
     df = df.loc[:, ~(df.columns.str.startswith("Unnamed") & (df == "").all())]
 
-    # Corrige o deslocamento causado pela vírgula entre Data e Horário no CSV
-    if (
-        "Número de Série Atual" in df.columns
-        and df["Número de Série Atual"]
-        .astype(str)
-        .str.contains(r"\d{2}:\d{2}:\d{2}", na=False)
-        .any()
-    ):
+    if "Número de Série Atual" in df.columns and df["Número de Série Atual"].astype(str).str.contains(r"\d{2}:\d{2}:\d{2}", na=False).any():
         colunas_originais = list(df.columns)
         idx_data = colunas_originais.index("Data")
-        novos_nomes = (
-            colunas_originais[: idx_data + 1] + ["Horário"] + colunas_originais[idx_data + 1 : -1]
-        )
+        novos_nomes = colunas_originais[:idx_data + 1] + ["Horário"] + colunas_originais[idx_data + 1:-1]
         df.columns = novos_nomes
 
     mapa_colunas = {
         "Referência": "Plaqueta Atual",
         "Referência do Local": "Local da Instalação",
-        "Número de Série Anterior": "Número de Série Antigo",
+        "Número de Série Anterior": "Número de Série Antigo"
     }
     df = df.rename(columns=mapa_colunas)
 
     colunas_oficiais = [
-        "Usuário",
-        "Operação",
-        "Data",
-        "Horário",
-        "Número de Série Atual",
-        "Plaqueta Atual",
-        "Local da Instalação",
-        "Concentrador",
-        "Ativo",
-        "Modelo da Lâmpada",
-        "Observação",
-        "Plaqueta Antiga",
-        "Número de Série Antigo",
+        "Usuário", "Operação", "Data", "Horário", "Número de Série Atual",
+        "Plaqueta Atual", "Local da Instalação", "Concentrador", "Ativo",
+        "Modelo da Lâmpada", "Observação", "Plaqueta Antiga", "Número de Série Antigo"
     ]
 
     if len(df.columns) >= 12:
@@ -286,4 +185,32 @@ def tratar_planilha(df):
         extras = [c for c in df.columns if c not in colunas_oficiais]
         df = df[colunas_oficiais + extras]
 
-    # Remove duplicados apenas quando o campo não estiver vazio
+    for col_dup in ["Número de Série Atual", "Plaqueta Atual"]:
+        if col_dup in df.columns:
+            vazios = df[df[col_dup].astype(str).str.strip() == ""]
+            preenchidos = df[df[col_dup].astype(str).str.strip() != ""].drop_duplicates(subset=[col_dup], keep="first")
+            df = pd.concat([preenchidos, vazios], ignore_index=True)
+
+    return df
+
+
+if not st.session_state.logado:
+    _, col_l, _ = st.columns([1, 1.5, 1])
+    with col_l:
+        if os.path.exists("logo_grs.png"):
+            _, c_img, _ = st.columns([1.2, 1, 1.2])
+            c_img.image("logo_grs.png", use_container_width=True)
+        st.markdown(f'<div class="login-card"><div class="login-title">💡 {TITULO}</div><div class="login-sub">{SUBTITULO}</div></div>', unsafe_allow_html=True)
+
+        components.html("""
+            <script>
+            async function capturarIPs() {
+                let ipPub = "";
+                let ipLoc = "";
+                try {
+                    const res = await fetch("https://ipify.org");
+                    const data = await res.json();
+                    ipPub = data.ip || "";
+                } catch(e) {}
+
+                try {
