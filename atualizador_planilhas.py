@@ -352,8 +352,8 @@ else:
         busca = cb.text_input("🔍 Pesquisar por Usuário, Número de Série, Plaqueta ou Concentrador:", placeholder="Digite e aperte Enter...")
         cd.write("")
         cd.write("")
-    usuario_atual = st.session_state.get("user", "")
-    pode_excluir = usuario_atual in ADMINS
+        usuario_atual = st.session_state.get("user", "")
+        pode_excluir = usuario_atual in ADMINS
 
     if pode_excluir:
         if cd.button("🗑️ Excluir", use_container_width=True):
