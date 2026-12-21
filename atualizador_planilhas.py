@@ -4,12 +4,9 @@ import io, os
 
 TITULO = "Telegestão | Manaus Luz"
 SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
-PASTA = r"C:\planilhas_salvas"
+PASTA = "planilhas_salvas"
 from datetime import datetime
-try:
-    from zoneinfo import ZoneInfo
-except ImportError:
-    from backports.zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo
 
 USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {}
 # Coloque aqui os logins exatos (iguais aos do st.secrets) que PODEM excluir
@@ -355,81 +352,81 @@ else:
         busca = cb.text_input("🔍 Pesquisar por Usuário, Número de Série, Plaqueta ou Concentrador:", placeholder="Digite e aperte Enter...")
         cd.write("")
         cd.write("")
-        usuario_atual = st.session_state.get("user", "")
-        pode_excluir = usuario_atual in ADMINS
+    usuario_atual = st.session_state.get("user", "")
+    pode_excluir = usuario_atual in ADMINS
 
-        if pode_excluir:
-            if cd.button("🗑️ Excluir", use_container_width=True):
-                os.remove(os.path.join(PASTA, sel))
-                st.session_state.up_key += 1
-                st.rerun()
+    if pode_excluir:
+        if cd.button("🗑️ Excluir", use_container_width=True):
+            os.remove(os.path.join(PASTA, sel))
+            st.session_state.up_key += 1
+            st.rerun()
 
-        caminho_arquivo = os.path.join(PASTA, sel)
-        df_completo = pd.read_csv(caminho_arquivo, dtype=str).fillna("")
-            
-        if busca.strip():
-            t = busca.strip().lower()
-            mask = df_completo.apply(lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(), axis=1)
-            df_show = df_completo[mask].copy()
-        else:
-            df_show = df_completo.copy()
-        st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
+    caminho_arquivo = os.path.join(PASTA, sel)
+    df_completo = pd.read_csv(caminho_arquivo, dtype=str).fillna("")
         
-        # Ajusta a altura automaticamente para não gerar espaço vazio quando há poucos registros
-        altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
+    if busca.strip():
+        t = busca.strip().lower()
+        mask = df_completo.apply(lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(), axis=1)
+        df_show = df_completo[mask].copy()
+    else:
+        df_show = df_completo.copy()
+    st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
+    
+    # Ajusta a altura automaticamente para não gerar espaço vazio quando há poucos registros
+    altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
 
-        df_editado = st.data_editor(
-            df_show,
-            num_rows="dynamic",
-            use_container_width=True,
-            height=altura_tabela,
-            hide_index=True,
-            key=f"editor_{sel}_{busca}",
-        column_config={
-            "Usuário": st.column_config.TextColumn(width=95),
-            "Operação": st.column_config.TextColumn(width=70),
-            "Data": st.column_config.TextColumn(width=80),
-            "Horário": st.column_config.TextColumn(width=105),
-            "Número de Série Atual": st.column_config.TextColumn(width=115),
-            "Plaqueta Atual": st.column_config.TextColumn(width=75),
-            "Local da Instalação": st.column_config.TextColumn(width=75),
-            "Concentrador": st.column_config.TextColumn(width=110),
-            "Ativo": st.column_config.TextColumn(width=55),
-            "Modelo da Lâmpada": st.column_config.TextColumn(width=75),
-            "Observação": st.column_config.TextColumn(width=110),
-            "Plaqueta Antiga": st.column_config.TextColumn(width=75),
-            "Número de Série Antigo": st.column_config.TextColumn(width=115),
-        }
-        )
-        if not pode_excluir and len(df_editado) < len(df_show):
-            st.error("🚫 Você não tem permissão para excluir linhas da planilha.")
-            st.stop()
-        # Barra inferior com o botão de Salvar alinhado no canto inferior direito
-        col_espaco, col_baixar, col_salvar = st.columns([4, 2, 2])       
-        with col_baixar:
-            buf = io.BytesIO()
-            with pd.ExcelWriter(buf, engine="openpyxl") as w:
-                df_editado.fillna("").to_excel(w, index=False, sheet_name="Atualizado")
-            st.download_button(
-                "📥 Baixar Excel (.xlsx)",
-                buf.getvalue(),
-                f"atualizado_{sel.replace('.csv','')}.xlsx",
-                use_container_width=True
-            )    
-        with col_salvar:
-            if st.button("💾 Salvar Edição", use_container_width=True, type="primary"):
-                df_editado_limpo = df_editado.fillna("").astype(str)
-                if busca.strip():
-                    df_restante = df_completo[~mask].copy()
-                    df_final = pd.concat([df_restante, df_editado_limpo], ignore_index=True)
-                else:
-                    df_final = df_editado_limpo              
-                df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
-                resumo_edicao = descrever_alteracoes(df_show, df_editado_limpo)
-                registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
+    df_editado = st.data_editor(
+        df_show,
+        num_rows="dynamic",
+        use_container_width=True,
+        height=altura_tabela,
+        hide_index=True,
+        key=f"editor_{sel}_{busca}",
+    column_config={
+        "Usuário": st.column_config.TextColumn(width=95),
+        "Operação": st.column_config.TextColumn(width=70),
+        "Data": st.column_config.TextColumn(width=80),
+        "Horário": st.column_config.TextColumn(width=105),
+        "Número de Série Atual": st.column_config.TextColumn(width=115),
+        "Plaqueta Atual": st.column_config.TextColumn(width=75),
+        "Local da Instalação": st.column_config.TextColumn(width=75),
+        "Concentrador": st.column_config.TextColumn(width=110),
+        "Ativo": st.column_config.TextColumn(width=55),
+        "Modelo da Lâmpada": st.column_config.TextColumn(width=75),
+        "Observação": st.column_config.TextColumn(width=110),
+        "Plaqueta Antiga": st.column_config.TextColumn(width=75),
+        "Número de Série Antigo": st.column_config.TextColumn(width=115),
+    }
+    )
+    if not pode_excluir and len(df_editado) < len(df_show):
+        st.error("🚫 Você não tem permissão para excluir linhas da planilha.")
+        st.stop()
+    # Barra inferior com o botão de Salvar alinhado no canto inferior direito
+    col_espaco, col_baixar, col_salvar = st.columns([4, 2, 2])       
+    with col_baixar:
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as w:
+            df_editado.fillna("").to_excel(w, index=False, sheet_name="Atualizado")
+        st.download_button(
+            "📥 Baixar Excel (.xlsx)",
+            buf.getvalue(),
+            f"atualizado_{sel.replace('.csv','')}.xlsx",
+            use_container_width=True
+        )    
+    with col_salvar:
+        if st.button("💾 Salvar Edição", use_container_width=True, type="primary"):
+            df_editado_limpo = df_editado.fillna("").astype(str)
+            if busca.strip():
+                df_restante = df_completo[~mask].copy()
+                df_final = pd.concat([df_restante, df_editado_limpo], ignore_index=True)
+            else:
+                df_final = df_editado_limpo              
+            df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
+            resumo_edicao = descrever_alteracoes(df_show, df_editado_limpo)
+            registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
 
-                st.toast("✅ Alterações salvas com sucesso!", icon="💾")
-                st.rerun()
+            st.toast("✅ Alterações salvas com sucesso!", icon="💾")
+            st.rerun()
 if st.session_state.get("user") == "admin":
     st.divider()
     with st.expander("🔒 Área Restrita", expanded=False):
