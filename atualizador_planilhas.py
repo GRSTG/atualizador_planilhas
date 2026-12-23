@@ -458,7 +458,7 @@ else:
                     if "registrar_acao_planilha" in globals(): registrar_acao_planilha(st.session_state.get("user", ""), f"Planilha {sel} atualizada ({len(df_final)} registros)", sel)
             base_sel = nome_base_planilha(sel)
             if not eh_planilha_basesg(base_sel):
-                salvar_excel_drive(df_final, nome_arquivo=f"{base_sel}.xlsx", sheet_name="Atualizado")
+                    salvar_excel_drive(df_final, nome_arquivo=f"{base_sel}.xlsx", sheet_name="Atualizado")
             st.toast("Alterações salvas com sucesso!")
             st.rerun()
 
