@@ -4,11 +4,14 @@ import io, os
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import streamlit.components.v1 as components
-from gdrive_storage import ler_excel_drive, salvar_excel_drive
+from gdrive_storage import ler_excel_drive, salvar_excel_drive, sincronizar_drive_para_local
 
 TITULO = "Telegestão | Manaus Luz"
 SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
 PASTA = "planilhas_salvas"
+if "drive_sincronizado" not in st.session_state:
+    sincronizar_drive_para_local(PASTA)
+    st.session_state["drive_sincronizado"] = True
 
 USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {}
 ADMINS = ["admin", "gerente"]
