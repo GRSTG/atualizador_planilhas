@@ -447,7 +447,7 @@ else:
             )
         with col_salvar:
             if st.button("💾 Salvar Edição", use_container_width=True, type="primary"):
-            df_editado_limpo = df_editado.fillna("").astype(str)
+    df_editado_limpo = df_editado.fillna("").astype(str)
             if busca.strip():
                 df_restante = df_completo[~mask].copy()
                 df_final = pd.concat([df_restante, df_editado_limpo], ignore_index=True)
