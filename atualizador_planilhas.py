@@ -423,12 +423,7 @@ else:
                 df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
                 resumo_edicao = descrever_alteracoes(df_show, df_editado_limpo)
                 registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
-                    nome_xlsx_drive = f"atualizado_{sel.replace('.csv', '')}.xlsx"
-                    salvar_excel_drive(
-                        df_final,
-                        nome_arquivo=nome_xlsx_drive,
-                        sheet_name="Atualizado",
-                )
+                salvar_excel_drive(df_final, nome_arquivo=f"atualizado_{sel.replace('.csv', '')}.xlsx", sheet_name="Atualizado")
                 st.toast("✅ Alterações salvas com sucesso!", icon="💾")
                 st.rerun()
 
