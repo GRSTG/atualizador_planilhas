@@ -395,11 +395,12 @@ else:
             df_show = df_completo[mask].copy()
         else:
             df_show = df_completo.copy()
-
+        if eh_planilha_basesg(sel):
+            df_show = ajustar_colunas_basesg(df_show)
         st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
 
         altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
-
+        
         df_editado = st.data_editor(
             df_show,
             num_rows="dynamic",
