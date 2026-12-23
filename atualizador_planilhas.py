@@ -445,7 +445,7 @@ else:
                 f"atualizado_{sel.replace('.csv','')}.xlsx",
                 use_container_width=True
             )
-        with col_salvar:
+            with col_salvar:
             if st.button("Salvar Edição", use_container_width=True, type="primary"):
                 _df_limpo = df_editado.fillna("").astype(str)
                 if busca.strip():
@@ -457,7 +457,9 @@ else:
                 if "registrar_acao_planilha" in globals():
                     registrar_acao_planilha(st.session_state.get("user", ""), _resumo, sel)
                 _base = nome_base_planilha(sel)
-                if not eh_planilha_basesg(_base):
+                if eh_planilha_basesg(_base):
+                    salvar_excel_drive(ajustar_colunas_basesg(_df_final), nome_arquivo="BaseSG231226.xlsx", sheet_name="Atualizado")
+                else:
                     salvar_excel_drive(_df_final, nome_arquivo=f"{_base}.xlsx", sheet_name="Atualizado")
                 st.toast("Alterações salvas com sucesso!")
                 st.rerun()
