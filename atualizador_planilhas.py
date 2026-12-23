@@ -4,6 +4,7 @@ import io, os
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import streamlit.components.v1 as components
+from gdrive_storage import ler_excel_drive, salvar_excel_drive
 
 TITULO = "Telegestão | Manaus Luz"
 SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
@@ -422,7 +423,12 @@ else:
                 df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
                 resumo_edicao = descrever_alteracoes(df_show, df_editado_limpo)
                 registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
-
+                    nome_xlsx_drive = f"atualizado_{sel.replace('.csv', '')}.xlsx"
+                    salvar_excel_drive(
+                        df_final,
+                        nome_arquivo=nome_xlsx_drive,
+                        sheet_name="Atualizado",
+                )
                 st.toast("✅ Alterações salvas com sucesso!", icon="💾")
                 st.rerun()
 
