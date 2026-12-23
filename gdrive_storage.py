@@ -9,7 +9,6 @@ import base64
 SCOPES = [base64.b64decode("aHR0cHM6Ly93d3cuZ29vZ2xlYXBpcy5jb20vYXV0aC9kcml2ZQ==").decode()]
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
-
 def _get_drive_service():
     cfg = st.secrets["gdrive_oauth"]
     creds = Credentials(
