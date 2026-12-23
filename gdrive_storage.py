@@ -97,7 +97,7 @@ def salvar_excel_drive(
             supportsAllDrives=True,
         ).execute()
         
-    def sincronizar_drive_para_local(pasta_local: str, folder_id: str | None = None) -> int:
+  def sincronizar_drive_para_local(pasta_local: str, folder_id: str | None = None) -> int:
     import os
 
     os.makedirs(pasta_local, exist_ok=True)
@@ -138,4 +138,4 @@ def salvar_excel_drive(
         )
         baixados += 1
     return baixados
-
+  
