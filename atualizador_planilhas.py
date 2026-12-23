@@ -13,6 +13,29 @@ PASTA = "planilhas_salvas"
 if "drive_sincronizado" not in st.session_state:
     sincronizar_drive_para_local(PASTA)
     st.session_state["drive_sincronizado"] = True
+COLUNAS_BASESG = [
+    "Referência",
+    "Lat",
+    "Long",
+    "Numero de Série",
+    "Endereco Mac",
+    "Tipo de Equipamento",
+    "Rota de Cadastro",
+    "Usuário",
+    "Data de Instalação",
+]
+def eh_planilha_basesg(nome_arquivo: str) -> bool:
+    return os.path.basename(nome_arquivo).lower().startswith("basesg")
+
+def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
+    df_out = df.copy()
+    if "Referência" not in df_out.columns and "Plaqueta Atual" in df_out.columns:
+        df_out["Referência"] = df_out["Plaqueta Atual"]
+    if "Numero de Série" not in df_out.columns and "Número de Série Atual" in df_out.columns:
+        df_out["Numero de Série"] = df_out["Número de Série Atual"]
+    colunas_existentes = [c for c in COLUNAS_BASESG if c in df_out.columns]
+    return df_out[colunas_existentes]
+
 
 USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {}
 ADMINS = ["admin", "gerente"]
@@ -427,7 +450,8 @@ else:
                 df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
                 resumo_edicao = descrever_alteracoes(df_show, df_editado_limpo)
                 registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
-                salvar_excel_drive(df_final, nome_arquivo=f"atualizado_{sel.replace('.csv', '')}.xlsx", sheet_name="Atualizado")
+                df_para_drive = ajustar_colunas_basesg(df_final) if eh_planilha_basesg(sel) else df_final
+                salvar_excel_drive(df_para_drive, nome_arquivo=f"atualizado_{sel.replace('.csv', '')}.xlsx", sheet_name="Atualizado")
                 st.toast("✅ Alterações salvas com sucesso!", icon="💾")
                 st.rerun()
 
