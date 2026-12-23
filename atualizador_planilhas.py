@@ -461,7 +461,13 @@ else:
                 registrar_acao_planilha(st.session_state.get("user", ""), _resumo, sel)
             _base = nome_base_planilha(sel)
             if eh_planilha_basesg(_base):
-                salvar_excel_drive(ajustar_colunas_basesg(_df_final), nome_arquivo="BaseSG231226.xlsx", sheet_name="Atualizado")
+                with st.spinner("Enviando BaseSG231226.xlsx para o Google Drive..."):
+                    salvar_excel_drive(
+                        ajustar_colunas_basesg(_df_final),
+                        nome_arquivo="BaseSG231226.xlsx",
+                        sheet_name="Atualizado",
+                    )
+                st.toast("BaseSG231226.xlsx salva no Google Drive!")
             else:
                 salvar_excel_drive(_df_final, nome_arquivo=f"{_base}.xlsx", sheet_name="Atualizado")
             st.toast("Alterações salvas com sucesso!")
