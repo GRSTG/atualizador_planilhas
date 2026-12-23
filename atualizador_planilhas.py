@@ -446,22 +446,22 @@ else:
                 use_container_width=True
             )
         with col_salvar:
-            if st.button("💾 Salvar Edição", use_container_width=True, type="primary"):
-                df_editado_limpo = df_editado.fillna("").astype(str)
-            if busca.strip():
-                df_restante = df_completo[~mask].copy()
-                df_final = pd.concat([df_restante, df_editado_limpo], ignore_index=True)
-            else:
-                df_final = df_editado_limpo
-            df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
-            resumo_edicao = f"Planilha {sel} atualizada ({len(df_final)} registros)"
-            if "registrar_acao_planilha" in globals():
-                registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
-            base_sel = nome_base_planilha(sel)
-            if not eh_planilha_basesg(base_sel):
-                salvar_excel_drive(df_final, nome_arquivo=f"{base_sel}.xlsx", sheet_name="Atualizado")
-            st.toast("Alterações salvas com sucesso!")
-            st.rerun()
+    if st.button("Salvar Edição", use_container_width=True, type="primary"):
+        _df_limpo = df_editado.fillna("").astype(str)
+        if busca.strip():
+            _df_final = pd.concat([df_completo[~mask].copy(), _df_limpo], ignore_index=True)
+        else:
+            _df_final = _df_limpo
+        _df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
+        _resumo = f"Planilha {sel} atualizada ({len(_df_final)} registros)"
+        if "registrar_acao_planilha" in globals():
+            registrar_acao_planilha(st.session_state.get("user", ""), _resumo, sel)
+        _base = nome_base_planilha(sel)
+        if not eh_planilha_basesg(_base):
+            salvar_excel_drive(_df_final, nome_arquivo=f"{_base}.xlsx", sheet_name="Atualizado")
+        st.toast("Alterações salvas com sucesso!")
+        st.rerun()
+
 
     if st.session_state.get("user") == "admin":
         st.divider()
