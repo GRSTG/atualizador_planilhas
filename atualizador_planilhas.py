@@ -456,8 +456,10 @@ else:
                 df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
                 resumo_edicao = descrever_alteracoes(df_show, df_editado_limpo)
                 registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
-                df_para_drive = ajustar_colunas_basesg(df_final) if eh_planilha_basesg(sel) else df_final
-                salvar_excel_drive(df_para_drive, nome_arquivo=f"atualizado_{sel.replace('.csv', '')}.xlsx", sheet_name="Atualizado")
+            base_sel = nome_base_planilha(sel)
+            if not eh_planilha_basesg(base_sel):
+                salvar_excel_drive(df_final, nome_arquivo=f"{base_sel}.xlsx", sheet_name="Atualizado")
+
                 st.toast("✅ Alterações salvas com sucesso!", icon="💾")
                 st.rerun()
 
