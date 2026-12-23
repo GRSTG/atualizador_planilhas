@@ -23,5 +23,5 @@ jobs:
 
       - name: Wake Streamlit app
         env:
-          STREAMLIT_APP_URL: https://streamlit.app
+          STREAMLIT_APP_URL: https://gestaodepontos.streamlit.app
         run: python scripts/wake_streamlit.py
