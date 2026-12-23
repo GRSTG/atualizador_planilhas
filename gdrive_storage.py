@@ -120,22 +120,22 @@ def salvar_excel_drive(
     baixados = 0
     for arq in res.get("files", []):
         nome = arq["name"]
-        if not nome.lower().endswith(".xlsx"):
-            continue
-        destino_csv = os.path.join(pasta_local, nome[:-5] + ".csv")
-        if os.path.exists(destino_csv):
-            continue
-
-        req = service.files().get_media(fileId=arq["id"], supportsAllDrives=True)
-        buf = io.BytesIO()
-        downloader = MediaIoBaseDownload(buf, req)
-        done = False
-        while not done:
-            _, done = downloader.next_chunk()
-        buf.seek(0)
-        pd.read_excel(buf, engine="openpyxl").to_csv(
-            destino_csv, index=False, encoding="utf-8-sig"
-        )
+            if not nome.lower().endswith(".xlsx"):
+                continue
+            destino_csv = os.path.join(pasta_local, nome[:-5] + ".csv")
+            if os.path.exists(destino_csv):
+                continue
+    
+            req = service.files().get_media(fileId=arq["id"], supportsAllDrives=True)
+            buf = io.BytesIO()
+            downloader = MediaIoBaseDownload(buf, req)
+            done = False
+            while not done:
+                _, done = downloader.next_chunk()
+            buf.seek(0)
+            pd.read_excel(buf, engine="openpyxl").to_csv(
+                destino_csv, index=False, encoding="utf-8-sig"
+            )
         baixados += 1
     return baixados
   
