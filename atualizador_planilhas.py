@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 import streamlit.components.v1 as components
 from gdrive_storage import ler_excel_drive, salvar_excel_drive, sincronizar_drive_para_local
 
+
 TITULO = "Telegestão | Manaus Luz"
 SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
 PASTA = "planilhas_salvas"
