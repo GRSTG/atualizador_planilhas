@@ -96,3 +96,46 @@ def salvar_excel_drive(
             fields="id",
             supportsAllDrives=True,
         ).execute()
+        
+    def sincronizar_drive_para_local(pasta_local: str, folder_id: str | None = None) -> int:
+    import os
+
+    os.makedirs(pasta_local, exist_ok=True)
+    service = _get_drive_service()
+    pasta = folder_id or st.secrets["gdrive_folder_id"]
+
+    query = f"'{pasta}' in parents and trashed = false"
+    res = (
+        service.files()
+        .list(
+            q=query,
+            fields="files(id, name)",
+            pageSize=100,
+            supportsAllDrives=True,
+            includeItemsFromAllDrives=True,
+        )
+        .execute()
+    )
+
+    baixados = 0
+    for arq in res.get("files", []):
+        nome = arq["name"]
+        if not nome.lower().endswith(".xlsx"):
+            continue
+        destino_csv = os.path.join(pasta_local, nome[:-5] + ".csv")
+        if os.path.exists(destino_csv):
+            continue
+
+        req = service.files().get_media(fileId=arq["id"], supportsAllDrives=True)
+        buf = io.BytesIO()
+        downloader = MediaIoBaseDownload(buf, req)
+        done = False
+        while not done:
+            _, done = downloader.next_chunk()
+        buf.seek(0)
+        pd.read_excel(buf, engine="openpyxl").to_csv(
+            destino_csv, index=False, encoding="utf-8-sig"
+        )
+        baixados += 1
+    return baixados
+
