@@ -454,7 +454,7 @@ else:
                 else:
                     df_final = df_editado_limpo
                     df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
-            resumo_edicao = descrever_alteracoes(df_show, df_editado_limpo)
+                    resumo_edicao = f"Planilha {sel} atualizada ({len(df_final)} registros)"
             registrar_acao_planilha(st.session_state.get("user", ""), resumo_edicao, sel)
             base_sel = nome_base_planilha(sel)
             if not eh_planilha_basesg(base_sel):
