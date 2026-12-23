@@ -1,13 +1,15 @@
+import base64
 import io
+import os
 import pandas as pd
 import streamlit as st
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload, MediaIoBaseUpload
 
-import base64
 SCOPES = [base64.b64decode("aHR0cHM6Ly93d3cuZ29vZ2xlYXBpcy5jb20vYXV0aC9kcml2ZQ==").decode()]
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
 
 def _get_drive_service():
     cfg = st.secrets["gdrive_oauth"]
@@ -96,10 +98,9 @@ def salvar_excel_drive(
             fields="id",
             supportsAllDrives=True,
         ).execute()
-        
-  def sincronizar_drive_para_local(pasta_local: str, folder_id: str | None = None) -> int:
-    import os
 
+
+def sincronizar_drive_para_local(pasta_local: str, folder_id: str | None = None) -> int:
     os.makedirs(pasta_local, exist_ok=True)
     service = _get_drive_service()
     pasta = folder_id or st.secrets["gdrive_folder_id"]
@@ -120,22 +121,21 @@ def salvar_excel_drive(
     baixados = 0
     for arq in res.get("files", []):
         nome = arq["name"]
-            if not nome.lower().endswith(".xlsx"):
-                continue
-            destino_csv = os.path.join(pasta_local, nome[:-5] + ".csv")
-            if os.path.exists(destino_csv):
-                continue
-    
-            req = service.files().get_media(fileId=arq["id"], supportsAllDrives=True)
-            buf = io.BytesIO()
-            downloader = MediaIoBaseDownload(buf, req)
-            done = False
-            while not done:
-                _, done = downloader.next_chunk()
-            buf.seek(0)
-            pd.read_excel(buf, engine="openpyxl").to_csv(
-                destino_csv, index=False, encoding="utf-8-sig"
-            )
+        if not nome.lower().endswith(".xlsx"):
+            continue
+        destino_csv = os.path.join(pasta_local, nome[:-5] + ".csv")
+        if os.path.exists(destino_csv):
+            continue
+
+        req = service.files().get_media(fileId=arq["id"], supportsAllDrives=True)
+        buf = io.BytesIO()
+        downloader = MediaIoBaseDownload(buf, req)
+        done = False
+        while not done:
+            _, done = downloader.next_chunk()
+        buf.seek(0)
+        pd.read_excel(buf, engine="openpyxl").to_csv(
+            destino_csv, index=False, encoding="utf-8-sig"
+        )
         baixados += 1
     return baixados
-  
