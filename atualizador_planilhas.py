@@ -445,7 +445,7 @@ else:
                 f"atualizado_{sel.replace('.csv','')}.xlsx",
                 use_container_width=True
             )
-            with col_salvar:
+with col_salvar:
     if st.button("Salvar Edição", use_container_width=True, type="primary"):
                 _df_limpo = df_editado.fillna("").astype(str)
                 if busca.strip():
