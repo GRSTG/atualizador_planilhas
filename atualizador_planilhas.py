@@ -350,8 +350,11 @@ else:
                 nome = nome_base_planilha(arq.name)
                 df_ok = ajustar_colunas_basesg(df_raw) if eh_planilha_basesg(nome) else tratar_planilha(df_raw)
                 df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
-                if not eh_planilha_basesg(nome):
-                    salvar_excel_drive(df_ok, nome_arquivo=f"{nome}.xlsx", sheet_name="Atualizado")
+            if eh_planilha_basesg(nome):
+                salvar_excel_drive(df_ok, nome_arquivo="BaseSG231226.xlsx", sheet_name="Atualizado")
+            else:
+                salvar_excel_drive(df_ok, nome_arquivo=f"{nome}.xlsx", sheet_name="Atualizado")
+                
                 st.success(f"Tudo certo! Relatório salvo com sucesso - {nome} ({df_ok.shape[0]} linhas e {df_ok.shape[1]} colunas).")
                 registrar_acao_planilha(st.session_state.get("user", ""), "Anexou Nova Planilha", f"{nome}.csv")
                 st.session_state.up_key += 1
