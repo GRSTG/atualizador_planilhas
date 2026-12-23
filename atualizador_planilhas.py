@@ -36,7 +36,10 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
     colunas_existentes = [c for c in COLUNAS_BASESG if c in df_out.columns]
     return df_out[colunas_existentes]
 
-
+def nome_base_planilha(nome_arquivo: str) -> str:
+    base = os.path.splitext(os.path.basename(nome_arquivo))[0].strip()
+    return base.removeprefix("atualizado_")
+    
 USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {}
 ADMINS = ["admin", "gerente"]
 
@@ -344,9 +347,10 @@ else:
         if arq:
             try:
                 df_raw = ler_arquivo_flexivel(arq)
-                df_ok = tratar_planilha(df_raw)
-                nome = os.path.splitext(arq.name)[0]
+                nome = nome_base_planilha(arq.name)
+                df_ok = ajustar_colunas_basesg(df_raw) if eh_planilha_basesg(nome) else tratar_planilha(df_raw)
                 df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
+                salvar_excel_drive(df_ok, nome_arquivo=f"{nome}.xlsx", sheet_name="Atualizado")
                 st.success(f"Tudo certo! Relatório salvo com sucesso - {nome} ({df_ok.shape[0]} linhas e {df_ok.shape[1]} colunas).")
                 registrar_acao_planilha(st.session_state.get("user", ""), "Anexou Nova Planilha", f"{nome}.csv")
                 st.session_state.up_key += 1
