@@ -82,7 +82,7 @@ def salvar_excel_drive(
         df.to_excel(writer, index=False, sheet_name=sheet_name)
     buffer.seek(0)
 
-    media = MediaIoBaseUpload(buffer, mimetype=XLSX_MIME, resumable=True)
+    media = MediaIoBaseUpload(buffer, mimetype=XLSX_MIME, resumable=False)
     file_id = _buscar_id_arquivo(service, nome_arquivo, pasta)
 
     if file_id:
