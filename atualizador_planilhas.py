@@ -505,7 +505,7 @@ else:
                     sheet_name="Atualizado",
                 )
             st.toast(f"{_base}.xlsx salva no Google Drive!")
-            else:
+        else:
                 salvar_excel_drive(_df_final, nome_arquivo=f"{_base}.xlsx", sheet_name="Atualizado")
             st.toast("Alterações salvas com sucesso!")
             st.rerun()
