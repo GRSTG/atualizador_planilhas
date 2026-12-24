@@ -25,57 +25,16 @@ COLUNAS_BASESG = [
     "Data de Instalação",
 ]
 def eh_planilha_basesg(nome_arquivo: str) -> bool:
-    limpo = (
-        os.path.basename(nome_arquivo)
-        .lower()
-        .replace(" ", "")
-        .replace("_", "")
-        .replace("-", "")
-    )
-    return limpo.startswith("basesg")
-
-SINONIMOS_BASESG = {
-    "Referência": ["Referência", "Referencia", "Plaqueta Atual"],
-    "Lat": ["Lat", "Latitude"],
-    "Long": ["Long", "Longitude"],
-    "Numero de Série": ["Numero de Série", "Numero de serie", "Número de Série", "Número de Série Atual"],
-    "Endereco Mac": ["Endereco Mac", "Endereço Mac", "Endereço MAC", "MAC"],
-    "Tipo de Equipamento": ["Tipo de Equipamento", "Tipo de equipamento"],
-    "Rota de Cadastro": ["Rota de Cadastro", "Rota de cadastro"],
-    "Usuário": ["Usuário", "Usuario"],
-    "Data de Instalação": ["Data de Instalação", "Data de instalação", "Data de Instalacao"],
-}
+    return os.path.basename(nome_arquivo).lower().startswith("basesg")
 
 def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
     df_out = df.copy()
-    mapa_lower = {str(c).strip().lower(): c for c in df_out.columns}
-    resultado = {}
-    for alvo in COLUNAS_BASESG:
-        candidatos = SINONIMOS_BASESG.get(alvo, [alvo])
-        serie_escolhida = None
-        for cand in candidatos:
-            col_real = mapa_lower.get(cand.lower())
-            if col_real is not None:
-                serie = df_out[col_real].fillna("").astype(str)
-                if serie_escolhida is None or serie.str.strip().ne("").any():
-                    serie_escolhida = serie
-                    if serie.str.strip().ne("").any():
-                        break
-        if serie_escolhida is not None:
-            resultado[alvo] = serie_escolhida
-    return pd.DataFrame(resultado)
-
-def organizar_colunas_planilha(df: pd.DataFrame, nome_arquivo: str) -> pd.DataFrame:
-    df_out = df.copy()
-    df_out.columns = [str(c).strip() for c in df_out.columns]
-    if eh_planilha_basesg(nome_arquivo) or "Referência" in df_out.columns or "Referencia" in df_out.columns:
-        return ajustar_colunas_basesg(df_out)
-    colunas_com_dados = [
-        c for c in df_out.columns
-        if df_out[c].fillna("").astype(str).str.strip().ne("").any()
-    ]
-    return df_out[colunas_com_dados] if colunas_com_dados else df_out
-
+    if "Referência" not in df_out.columns and "Plaqueta Atual" in df_out.columns:
+        df_out["Referência"] = df_out["Plaqueta Atual"]
+    if "Numero de Série" not in df_out.columns and "Número de Série Atual" in df_out.columns:
+        df_out["Numero de Série"] = df_out["Número de Série Atual"]
+    colunas_existentes = [c for c in COLUNAS_BASESG if c in df_out.columns]
+    return df_out[colunas_existentes]
 
 def nome_base_planilha(nome_arquivo: str) -> str:
     base = os.path.splitext(os.path.basename(nome_arquivo))[0].strip()
@@ -389,10 +348,13 @@ else:
             try:
                 df_raw = ler_arquivo_flexivel(arq)
                 nome = nome_base_planilha(arq.name)
-                df_ok = organizar_colunas_planilha(df_raw, nome)
+                df_ok = ajustar_colunas_basesg(df_raw) if eh_planilha_basesg(nome) else tratar_planilha(df_raw)
                 df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
-                salvar_excel_drive(df_ok, nome_arquivo=f"{nome}.xlsx", sheet_name="Atualizado")
-               
+                if eh_planilha_basesg(nome):
+                    salvar_excel_drive(df_ok, nome_arquivo="BaseSG231226.xlsx", sheet_name="Atualizado")
+                else:
+                    salvar_excel_drive(df_ok, nome_arquivo=f"{nome}.xlsx", sheet_name="Atualizado")
+                
                 st.success(f"Tudo certo! Relatório salvo com sucesso - {nome} ({df_ok.shape[0]} linhas e {df_ok.shape[1]} colunas).")
                 registrar_acao_planilha(st.session_state.get("user", ""), "Anexou Nova Planilha", f"{nome}.csv")
                 st.session_state.up_key += 1
@@ -441,7 +403,8 @@ else:
             df_show = df_completo[mask].copy()
         else:
             df_show = df_completo.copy()
-        df_show = organizar_colunas_planilha(df_show, sel)
+        if eh_planilha_basesg(sel):
+            df_show = ajustar_colunas_basesg(df_show)
         st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
 
         altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
@@ -497,40 +460,46 @@ else:
             if "registrar_acao_planilha" in globals():
                 registrar_acao_planilha(st.session_state.get("user", ""), _resumo, sel)
             _base = nome_base_planilha(sel)
-            with st.spinner(f"Enviando {_base}.xlsx para o Google Drive..."):
-                _df_drive = organizar_colunas_planilha(_df_final, _base)
-                salvar_excel_drive(
-                    _df_drive,
-                    nome_arquivo=f"{_base}.xlsx",
-                    sheet_name="Atualizado",
-                )
-            st.toast(f"{_base}.xlsx salva no Google Drive!")
-        st.toast("Alterações salvas com sucesso!")
-        st.rerun()
-if st.session_state.get("logged_in") and st.session_state.get("user") == "admin":
-    st.divider()
-    with st.expander("🔒 Área Restrita", expanded=False):
-        senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
-        chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
-        if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
-            if os.path.exists(ARQUIVO_LOGS):
-                df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
-                if "IP" in df_logs_view.columns:
-                    df_logs_view = df_logs_view.drop(columns=["IP"])
-                st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
-                if st.button("🗑️ Limpar Histórico de Acessos", key="btn_limpar_logs"):
-                    os.remove(ARQUIVO_LOGS)
-                    st.toast("Histórico de acessos limpo!", icon="🗑️")
-                    st.rerun()
-            st.divider()
-            st.subheader("📋 Histórico de Edições e Inserções")
-            if os.path.exists(ARQUIVO_ACOES):
-                df_acoes_view = pd.read_csv(ARQUIVO_ACOES, dtype=str)
-                st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
-                if st.button("🗑️ Limpar Histórico de Edições", key="btn_limpar_acoes"):
-                    os.remove(ARQUIVO_ACOES)
-                    st.rerun()
+            if eh_planilha_basesg(_base):
+                with st.spinner("Enviando BaseSG231226.xlsx para o Google Drive..."):
+                    salvar_excel_drive(
+                        ajustar_colunas_basesg(_df_final),
+                        nome_arquivo="BaseSG231226.xlsx",
+                        sheet_name="Atualizado",
+                    )
+                st.toast("BaseSG231226.xlsx salva no Google Drive!")
             else:
-                st.info("Nenhuma edição ou inserção registrada ainda.")
-        elif chave_digitada:
-            st.error("Chave incorreta.")
+                salvar_excel_drive(_df_final, nome_arquivo=f"{_base}.xlsx", sheet_name="Atualizado")
+            st.toast("Alterações salvas com sucesso!")
+            st.rerun()
+
+
+
+    if st.session_state.get("user") == "admin":
+        st.divider()
+        with st.expander("🔒 Área Restrita", expanded=False):
+            senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
+            chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
+
+            if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
+                if os.path.exists(ARQUIVO_LOGS):
+                    df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
+                    if "IP" in df_logs_view.columns:
+                        df_logs_view = df_logs_view.drop(columns=["IP"])
+                    st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
+                    if st.button("🗑️ Limpar Histórico de Acessos", key="btn_limpar_logs"):
+                        os.remove(ARQUIVO_LOGS)
+                        st.toast("Histórico de acessos limpo!", icon="🗑️")
+                        st.rerun()
+                st.divider()
+                st.subheader("📝 Histórico de Edições e Inserções")
+                if os.path.exists(ARQUIVO_LOGS_ACOES):
+                    df_acoes_view = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
+                    st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
+                    if st.button("🗑️ Limpar Histórico de Edições", key="btn_limpar_acoes"):
+                        os.remove(ARQUIVO_LOGS_ACOES)
+                        st.rerun()
+                else:
+                    st.info("Nenhuma edição ou inserção registrada ainda.")
+            elif chave_digitada:
+                st.error("Chave incorreta.")
