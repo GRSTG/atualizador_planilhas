@@ -391,11 +391,8 @@ else:
                 nome = nome_base_planilha(arq.name)
                 df_ok = organizar_colunas_planilha(df_raw, nome)
                 df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
-                if eh_planilha_basesg(nome):
-                    salvar_excel_drive(df_ok, nome_arquivo="BaseSG231226.xlsx", sheet_name="Atualizado")
-                else:
-                    salvar_excel_drive(df_ok, nome_arquivo=f"{nome}.xlsx", sheet_name="Atualizado")
-                
+                salvar_excel_drive(df_ok, nome_arquivo=f"{nome}.xlsx", sheet_name="Atualizado")
+               
                 st.success(f"Tudo certo! Relatório salvo com sucesso - {nome} ({df_ok.shape[0]} linhas e {df_ok.shape[1]} colunas).")
                 registrar_acao_planilha(st.session_state.get("user", ""), "Anexou Nova Planilha", f"{nome}.csv")
                 st.session_state.up_key += 1
@@ -500,14 +497,14 @@ else:
             if "registrar_acao_planilha" in globals():
                 registrar_acao_planilha(st.session_state.get("user", ""), _resumo, sel)
             _base = nome_base_planilha(sel)
-            if eh_planilha_basesg(_base):
-                with st.spinner("Enviando BaseSG231226.xlsx para o Google Drive..."):
-                    salvar_excel_drive(
-                        ajustar_colunas_basesg(_df_final),
-                        nome_arquivo="BaseSG231226.xlsx",
-                        sheet_name="Atualizado",
-                    )
-                st.toast("BaseSG231226.xlsx salva no Google Drive!")
+            with st.spinner(f"Enviando {_base}.xlsx para o Google Drive..."):
+                _df_drive = organizar_colunas_planilha(_df_final, _base)
+                salvar_excel_drive(
+                    _df_drive,
+                    nome_arquivo=f"{_base}.xlsx",
+                    sheet_name="Atualizado",
+                )
+            st.toast(f"{_base}.xlsx salva no Google Drive!")
             else:
                 salvar_excel_drive(_df_final, nome_arquivo=f"{_base}.xlsx", sheet_name="Atualizado")
             st.toast("Alterações salvas com sucesso!")
