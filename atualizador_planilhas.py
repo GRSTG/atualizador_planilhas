@@ -508,7 +508,7 @@ else:
         st.toast("Alterações salvas com sucesso!")
         st.rerun()
 if st.session_state.get("user") == "admin":
-st.divider()
+        st.divider()
 with st.expander("🔒 Área Restrita", expanded=False):
     senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
     chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")       
