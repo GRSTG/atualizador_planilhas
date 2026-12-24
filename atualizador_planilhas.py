@@ -34,22 +34,36 @@ def eh_planilha_basesg(nome_arquivo: str) -> bool:
     )
     return limpo.startswith("basesg")
 
+SINONIMOS_BASESG = {
+    "Referência": ["Referência", "Referencia", "Plaqueta Atual"],
+    "Lat": ["Lat", "Latitude"],
+    "Long": ["Long", "Longitude"],
+    "Numero de Série": ["Numero de Série", "Numero de serie", "Número de Série", "Número de Série Atual"],
+    "Endereco Mac": ["Endereco Mac", "Endereço Mac", "Endereço MAC", "MAC"],
+    "Tipo de Equipamento": ["Tipo de Equipamento", "Tipo de equipamento"],
+    "Rota de Cadastro": ["Rota de Cadastro", "Rota de cadastro"],
+    "Usuário": ["Usuário", "Usuario"],
+    "Data de Instalação": ["Data de Instalação", "Data de instalação", "Data de Instalacao"],
+}
+
 def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
     df_out = df.copy()
-    df_out.columns = [str(c).strip() for c in df_out.columns]
-    if "Referência" not in df_out.columns and "Referencia" in df_out.columns:
-        df_out = df_out.rename(columns={"Referencia": "Referência"})
-    if "Referência" not in df_out.columns and "Plaqueta Atual" in df_out.columns:
-        df_out["Referência"] = df_out["Plaqueta Atual"]
-    if "Numero de Série" not in df_out.columns and "Número de Série Atual" in df_out.columns:
-        df_out["Numero de Série"] = df_out["Número de Série Atual"]
-    colunas_existentes = [c for c in COLUNAS_BASESG if c in df_out.columns]
-    outras_preenchidas = [
-        c for c in df_out.columns
-        if c not in colunas_existentes
-        and df_out[c].fillna("").astype(str).str.strip().ne("").any()
-    ]
-    return df_out[colunas_existentes + outras_preenchidas]
+    mapa_lower = {str(c).strip().lower(): c for c in df_out.columns}
+    resultado = {}
+    for alvo in COLUNAS_BASESG:
+        candidatos = SINONIMOS_BASESG.get(alvo, [alvo])
+        serie_escolhida = None
+        for cand in candidatos:
+            col_real = mapa_lower.get(cand.lower())
+            if col_real is not None:
+                serie = df_out[col_real].fillna("").astype(str)
+                if serie_escolhida is None or serie.str.strip().ne("").any():
+                    serie_escolhida = serie
+                    if serie.str.strip().ne("").any():
+                        break
+        if serie_escolhida is not None:
+            resultado[alvo] = serie_escolhida
+    return pd.DataFrame(resultado)
 
 def organizar_colunas_planilha(df: pd.DataFrame, nome_arquivo: str) -> pd.DataFrame:
     df_out = df.copy()
