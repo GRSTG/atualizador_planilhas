@@ -375,7 +375,7 @@ else:
             try:
                 df_raw = ler_arquivo_flexivel(arq)
                 nome = nome_base_planilha(arq.name)
-                df_ok = ajustar_colunas_basesg(df_raw) if eh_planilha_basesg(nome) else tratar_planilha(df_raw)
+                df_ok = organizar_colunas_planilha(df_raw, nome)
                 df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
                 if eh_planilha_basesg(nome):
                     salvar_excel_drive(df_ok, nome_arquivo="BaseSG231226.xlsx", sheet_name="Atualizado")
@@ -430,8 +430,7 @@ else:
             df_show = df_completo[mask].copy()
         else:
             df_show = df_completo.copy()
-        if eh_planilha_basesg(sel):
-            df_show = ajustar_colunas_basesg(df_show)
+        df_show = organizar_colunas_planilha(df_show, sel)
         st.caption(f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • *Clique duplo para editar ou use o '+' no final da tabela para incluir:*")
 
         altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
