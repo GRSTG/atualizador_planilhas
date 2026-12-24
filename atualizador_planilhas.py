@@ -505,32 +505,35 @@ else:
                     sheet_name="Atualizado",
                 )
             st.toast(f"{_base}.xlsx salva no Google Drive!")
+        
         st.toast("Alterações salvas com sucesso!")
         st.rerun()
+
     if st.session_state.get("user") == "admin":
-            st.divider()
-    with st.expander("🔒 Área Restrita", expanded=False):
-        senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
-        chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")       
-        if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
-            if os.path.exists(ARQUIVO_LOGS):
-                df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
-                if "IP" in df_logs_view.columns:
-                    df_logs_view = df_logs_view.drop(columns=["IP"])
-                st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
-                if st.button("🗑️ Limpar Histórico de Acessos", key="btn_limpar_logs"):
-                    os.remove(ARQUIVO_LOGS)
-                    st.toast("Histórico de acessos limpo!", icon="🗑️")
-                    st.rerun()
-            st.divider()
-            st.subheader("📝 Histórico de Edições e Inserções")
-            if os.path.exists(ARQUIVO_LOGS_ACOES):
-                df_acoes_view = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
-                st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
-                if st.button("🗑️ Limpar Histórico de Edições", key="btn_limpar_acoes"):
-                    os.remove(ARQUIVO_LOGS_ACOES)
-                    st.rerun()
-            else:
-                st.info("Nenhuma edição ou inserção registrada ainda.")
-        elif chave_digitada:
-            st.error("Chave incorreta.")
+        st.divider()
+        with st.expander("🔒 Área Restrita", expanded=False):
+            senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
+            chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
+
+            if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
+                if os.path.exists(ARQUIVO_LOGS):
+                    df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
+                    if "IP" in df_logs_view.columns:
+                        df_logs_view = df_logs_view.drop(columns=["IP"])
+                    st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
+                    if st.button("🗑️ Limpar Histórico de Acessos", key="btn_limpar_logs"):
+                        os.remove(ARQUIVO_LOGS)
+                        st.toast("Histórico de acessos limpo!", icon="🗑️")
+                        st.rerun()
+                st.divider()
+                st.subheader("📝 Histórico de Edições e Inserções")
+                if os.path.exists(ARQUIVO_LOGS_ACOES):
+                    df_acoes_view = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
+                    st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
+                    if st.button("🗑️ Limpar Histórico de Edições", key="btn_limpar_acoes"):
+                        os.remove(ARQUIVO_LOGS_ACOES)
+                        st.rerun()
+                else:
+                    st.info("Nenhuma edição ou inserção registrada ainda.")
+            elif chave_digitada:
+                st.error("Chave incorreta.")
