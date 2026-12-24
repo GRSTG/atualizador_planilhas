@@ -507,7 +507,7 @@ else:
             st.toast(f"{_base}.xlsx salva no Google Drive!")
         st.toast("Alterações salvas com sucesso!")
         st.rerun()
-if st.session_state.get("user") == "admin":
+if st.session_state.get("logged_in") and st.session_state.get("user") == "admin":
 st.divider()
 with st.expander("🔒 Área Restrita", expanded=False):
     senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
