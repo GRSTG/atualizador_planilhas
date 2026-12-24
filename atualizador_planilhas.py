@@ -508,9 +508,7 @@ else:
         else:
                 salvar_excel_drive(_df_final, nome_arquivo=f"{_base}.xlsx", sheet_name="Atualizado")
         st.toast("Alterações salvas com sucesso!")
-            st.rerun()
-
-
+        st.rerun()
 
     if st.session_state.get("user") == "admin":
         st.divider()
