@@ -25,16 +25,43 @@ COLUNAS_BASESG = [
     "Data de Instalação",
 ]
 def eh_planilha_basesg(nome_arquivo: str) -> bool:
-    return os.path.basename(nome_arquivo).lower().startswith("basesg")
+    limpo = (
+        os.path.basename(nome_arquivo)
+        .lower()
+        .replace(" ", "")
+        .replace("_", "")
+        .replace("-", "")
+    )
+    return limpo.startswith("basesg")
 
 def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
     df_out = df.copy()
+    df_out.columns = [str(c).strip() for c in df_out.columns]
+    if "Referência" not in df_out.columns and "Referencia" in df_out.columns:
+        df_out = df_out.rename(columns={"Referencia": "Referência"})
     if "Referência" not in df_out.columns and "Plaqueta Atual" in df_out.columns:
         df_out["Referência"] = df_out["Plaqueta Atual"]
     if "Numero de Série" not in df_out.columns and "Número de Série Atual" in df_out.columns:
         df_out["Numero de Série"] = df_out["Número de Série Atual"]
     colunas_existentes = [c for c in COLUNAS_BASESG if c in df_out.columns]
-    return df_out[colunas_existentes]
+    outras_preenchidas = [
+        c for c in df_out.columns
+        if c not in colunas_existentes
+        and df_out[c].fillna("").astype(str).str.strip().ne("").any()
+    ]
+    return df_out[colunas_existentes + outras_preenchidas]
+
+def organizar_colunas_planilha(df: pd.DataFrame, nome_arquivo: str) -> pd.DataFrame:
+    df_out = df.copy()
+    df_out.columns = [str(c).strip() for c in df_out.columns]
+    if eh_planilha_basesg(nome_arquivo) or "Referência" in df_out.columns or "Referencia" in df_out.columns:
+        return ajustar_colunas_basesg(df_out)
+    colunas_com_dados = [
+        c for c in df_out.columns
+        if df_out[c].fillna("").astype(str).str.strip().ne("").any()
+    ]
+    return df_out[colunas_com_dados] if colunas_com_dados else df_out
+
 
 def nome_base_planilha(nome_arquivo: str) -> str:
     base = os.path.splitext(os.path.basename(nome_arquivo))[0].strip()
