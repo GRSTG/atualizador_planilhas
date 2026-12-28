@@ -19,8 +19,8 @@ import unicodedata
 
 COLUNAS_BASESG = [
     "Referencia",
-    "Lat",
-    "Long",
+    "Latitude",
+    "Longitude",
     "Numero de serie",
     "Endereco Mac",
     "Tipo de equipamento",
@@ -54,10 +54,24 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
 
     mapa_norm = {_normalizar_nome_coluna(c): c for c in df_out.columns}
 
+    lat_sep = pd.Series("", index=df_out.index)
+    lon_sep = pd.Series("", index=df_out.index)
+    col_geo = mapa_norm.get("geoposicao")
+    if col_geo is not None:
+        coords = (
+            df_out[col_geo]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            .str.extract(r"^\s*([+-]?\d+(?:[.,]\d+)?)\s*[,;\s]\s*([+-]?\d+(?:[.,]\d+)?)")
+        )
+        lat_sep = coords[0].fillna("").str.replace(",", ".", regex=False)
+        lon_sep = coords[1].fillna("").str.replace(",", ".", regex=False)
+
     aliases = {
         "referencia": ["referencia", "plaqueta atual"],
-        "lat": ["lat", "latitude"],
-        "long": ["long", "lon", "longitude"],
+        "latitude": ["latitude", "lat"],
+        "longitude": ["longitude", "long", "lon"],
         "numero de serie": ["numero de serie", "numero de serie atual"],
         "endereco mac": ["endereco mac", "mac"],
         "tipo de equipamento": ["tipo de equipamento"],
@@ -67,7 +81,7 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
     }
 
     resultado = pd.DataFrame(index=df_out.index)
-    usadas = set()
+    usadas = {col_geo} if col_geo is not None else set()
 
     for col_alvo in COLUNAS_BASESG:
         chave = _normalizar_nome_coluna(col_alvo)
@@ -76,9 +90,19 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
             if candidato in mapa_norm:
                 col_encontrada = mapa_norm[candidato]
                 break
+
         if col_encontrada is not None:
-            resultado[col_alvo] = df_out[col_encontrada]
+            serie = df_out[col_encontrada].fillna("").astype(str).str.strip()
+            if chave == "latitude":
+                serie = serie.where(serie != "", lat_sep)
+            elif chave == "longitude":
+                serie = serie.where(serie != "", lon_sep)
+            resultado[col_alvo] = serie
             usadas.add(col_encontrada)
+        elif chave == "latitude":
+            resultado[col_alvo] = lat_sep
+        elif chave == "longitude":
+            resultado[col_alvo] = lon_sep
         else:
             resultado[col_alvo] = ""
 
@@ -88,30 +112,6 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
 
     return resultado
 
-
-COLUNAS_OFICIAIS = [
-    "Usuário", "Operação", "Data", "Horário", "Número de Série Atual",
-    "Plaqueta Atual", "Local da Instalação", "Concentrador", "Ativo",
-    "Modelo da Lâmpada", "Observação", "Plaqueta Antiga", "Número de Série Antigo",
-]
-
-EXTENSOES_ACEITAS = ["csv", "xlsx", "xls"]
-
-
-def eh_planilha_basesg(nome_arquivo: str) -> bool:
-    return os.path.basename(nome_arquivo).lower().startswith("basesg")
-
-
-def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
-    df_out = df.copy()
-    if "Referência" not in df_out.columns and "Plaqueta Atual" in df_out.columns:
-        df_out["Referência"] = df_out["Plaqueta Atual"]
-    if "Numero de Série" not in df_out.columns and "Número de Série Atual" in df_out.columns:
-        df_out["Numero de Série"] = df_out["Número de Série Atual"]
-    if "Endereco Mac" not in df_out.columns and "Endereço Mac" in df_out.columns:
-        df_out["Endereco Mac"] = df_out["Endereço Mac"]
-    colunas_existentes = [c for c in COLUNAS_BASESG if c in df_out.columns]
-    return df_out[colunas_existentes] if colunas_existentes else df_out
 
 
 def nome_base_planilha(nome_arquivo: str) -> str:
