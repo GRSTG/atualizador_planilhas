@@ -57,9 +57,13 @@ CHAVES_NUMERO_SERIE = {
     "numero de serie atual",
     "numero de serie antigo",
     "numero serial",
+    "serial de cadastro",
+    "serial",
     "n de serie",
     "num serie",
 }
+
+ANOS_INDICADOR = (2023, 2024, 2025, 2026)
 
 
 def eh_planilha_basesg(nome_arquivo: str) -> bool:
@@ -132,7 +136,7 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
         "referencia": ["referencia", "plaqueta atual"],
         "latitude": ["latitude", "lat"],
         "longitude": ["longitude", "long", "lon"],
-        "numero de serie": ["numero de serie", "numero de serie atual", "numero serial"],
+        "numero de serie": ["numero de serie", "numero de serie atual", "numero serial", "serial de cadastro"],
         "endereco mac": ["endereco mac", "mac"],
         "tipo de equipamento": ["tipo de equipamento"],
         "rota de cadastro": ["rota de cadastro"],
@@ -277,69 +281,176 @@ def descrever_alteracoes(df_antes, df_depois):
     return " | ".join(detalhes[:5]) + (" ..." if len(detalhes) > 5 else "")
 
 
-def _escolher_colunas_indicador(df: pd.DataFrame) -> list[str]:
+def _encontrar_coluna(df: pd.DataFrame, candidatos: list[str]) -> str | None:
     mapa_norm = {_normalizar_nome_coluna(c): c for c in df.columns}
-    prioridade_1 = ["usuario"]
-    prioridade_2 = ["tipo de equipamento", "operacao", "modelo da lampada", "rota de cadastro", "concentrador"]
+    for cand in candidatos:
+        if cand in mapa_norm:
+            return mapa_norm[cand]
+    return None
 
-    escolhidas = []
-    for chave in prioridade_1 + prioridade_2:
-        col = mapa_norm.get(chave)
-        if col and col not in escolhidas:
-            escolhidas.append(col)
-        if len(escolhidas) == 2:
-            break
 
-    if len(escolhidas) < 2:
-        for col in df.columns:
-            chave = _normalizar_nome_coluna(col)
-            if (
-                col not in escolhidas
-                and chave not in CHAVES_NUMERO_SERIE
-                and chave not in {"latitude", "longitude", "endereco mac"}
-            ):
-                escolhidas.append(col)
-            if len(escolhidas) == 2:
-                break
+def _extrair_datetimes_transmissao(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    col_data = _encontrar_coluna(
+        df,
+        ["data geracao", "data recebimento", "ultima transmissao", "data de transmissao", "data de instalacao", "data"],
+    )
+    if col_data is None:
+        vazio_dt = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
+        vazio_txt = pd.Series("", index=df.index, dtype="object")
+        return vazio_dt, vazio_txt
 
-    return escolhidas
+    bruto = df[col_data].fillna("").astype(str).str.strip()
+    col_hora = _encontrar_coluna(df, ["horario", "hora"])
+    if col_hora is not None and _normalizar_nome_coluna(col_data) == "data":
+        hora_limpa = (
+            df[col_hora]
+            .fillna("")
+            .astype(str)
+            .str.replace(r"\s*\([^)]*\)", "", regex=True)
+            .str.strip()
+        )
+        combinado = bruto.where(hora_limpa == "", bruto + " " + hora_limpa)
+    else:
+        combinado = bruto
+
+    dt = pd.to_datetime(combinado, dayfirst=True, errors="coerce")
+    return dt, bruto
+
+
+def _formatar_data_hora(valor_dt) -> str:
+    if pd.isna(valor_dt):
+        return "Sem registro"
+    ts = pd.Timestamp(valor_dt)
+    if ts.hour == 0 and ts.minute == 0 and ts.second == 0:
+        return ts.strftime("%d/%m/%Y 00:00")
+    if ts.second == 0:
+        return ts.strftime("%d/%m/%Y %H:%M")
+    return ts.strftime("%d/%m/%Y %H:%M:%S")
+
+
+def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
+    total = len(df)
+    col_serial = _encontrar_coluna(
+        df,
+        ["serial de cadastro", "numero de serie", "numero de serie atual", "numero serial", "serial"],
+    )
+    if col_serial is not None:
+        seriais = df[col_serial].apply(limpar_numero_serie_valor)
+        mask_sem_equip = seriais == ""
+    else:
+        mask_sem_equip = pd.Series(False, index=df.index)
+
+    dt_transm, texto_transm = _extrair_datetimes_transmissao(df)
+    texto_norm = texto_transm.str.lower().str.strip()
+    mask_nunca = (~mask_sem_equip) & (
+        texto_norm.str.contains("nunca transmit", na=False)
+        | (dt_transm.isna() & (texto_norm == ""))
+    )
+
+    dt_validas = dt_transm[~mask_sem_equip & ~mask_nunca].dropna().sort_values(ascending=False)
+    ultima_dt = dt_validas.iloc[0] if not dt_validas.empty else pd.NaT
+
+    unicas_desc = dt_validas.drop_duplicates()
+    anteriores_dt = unicas_desc.iloc[1:6].tolist()
+
+    por_ano = {}
+    for ano in ANOS_INDICADOR:
+        serie_ano = dt_validas[dt_validas.dt.year == ano]
+        por_ano[ano] = {
+            "qtd": int(len(serie_ano)),
+            "ultima": _formatar_data_hora(serie_ano.iloc[0]) if not serie_ano.empty else "Sem registro",
+            "primeira": _formatar_data_hora(serie_ano.iloc[-1]) if not serie_ano.empty else "Sem registro",
+            "amostras": [_formatar_data_hora(v) for v in serie_ano.drop_duplicates().head(3).tolist()],
+        }
+
+    return {
+        "total": int(total),
+        "nunca_transmitiu": int(mask_nunca.sum()),
+        "sem_equipamentos": int(mask_sem_equip.sum()),
+        "transmitindo": int(len(dt_validas)),
+        "ultima_transmissao": _formatar_data_hora(ultima_dt),
+        "transmissoes_anteriores": [_formatar_data_hora(v) for v in anteriores_dt],
+        "por_ano": por_ano,
+    }
 
 
 def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
-    colunas = _escolher_colunas_indicador(df)
-    n_paineis = max(1, len(colunas))
-    fig, axes = plt.subplots(1, n_paineis, figsize=(11.5, 4.4), dpi=150)
-    if n_paineis == 1:
-        axes = [axes]
+    ind = calcular_indicadores_planilha(df)
 
+    fig, (ax_status, ax_anos) = plt.subplots(
+        1, 2, figsize=(13, 5.6), dpi=150, gridspec_kw={"width_ratios": [1.05, 1.25]}
+    )
     fig.patch.set_facecolor("#0b111e")
-    cores = ["#2563eb", "#10b981"]
 
-    for idx, ax in enumerate(axes):
+    for ax in (ax_status, ax_anos):
         ax.set_facecolor("#131c31")
         ax.tick_params(colors="#e2e8f0", labelsize=9)
         for spine in ax.spines.values():
             spine.set_color("#334155")
 
-        if idx < len(colunas) and not df.empty:
-            col = colunas[idx]
-            serie = df[col].fillna("").astype(str).str.strip().replace("", "Não informado")
-            contagem = serie.value_counts().head(8)[::-1]
-            barras = ax.barh(contagem.index, contagem.values, color=cores[idx % len(cores)])
-            labels_fmt = [fmt_br(v) for v in contagem.values]
-            ax.bar_label(barras, labels=labels_fmt, padding=5, color="#f8fafc", fontsize=8.5)
-            ax.set_title(f"Registros por {col} (Top 8)", color="#f8fafc", fontsize=11, fontweight="bold", pad=10)
-            ax.margins(x=0.18)
-        else:
-            ax.set_title("Sem dados para exibir", color="#f8fafc", fontsize=11, pad=10)
-
-    fig.suptitle(
-        f"Indicadores — {nome_planilha} ({fmt_br(len(df))} registros)",
-        color="#ffffff",
-        fontsize=12.5,
+    labels_status = ["Sem equipamentos", "Nunca transmitiu", "Com transmissão"]
+    valores_status = [ind["sem_equipamentos"], ind["nunca_transmitiu"], ind["transmitindo"]]
+    cores_status = ["#f59e0b", "#ef4444", "#10b981"]
+    barras_s = ax_status.barh(labels_status, valores_status, color=cores_status)
+    ax_status.bar_label(
+        barras_s,
+        labels=[fmt_br(v) for v in valores_status],
+        padding=5,
+        color="#f8fafc",
+        fontsize=9,
         fontweight="bold",
     )
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
+    ax_status.set_title("Status Geral da Planilha", color="#f8fafc", fontsize=11, fontweight="bold", pad=10)
+    ax_status.margins(x=0.22)
+
+    labels_anos = [str(a) for a in ANOS_INDICADOR]
+    valores_anos = [ind["por_ano"][a]["qtd"] for a in ANOS_INDICADOR]
+    barras_a = ax_anos.bar(labels_anos, valores_anos, color="#2563eb", width=0.58)
+    ax_anos.bar_label(
+        barras_a,
+        labels=[fmt_br(v) for v in valores_anos],
+        padding=4,
+        color="#f8fafc",
+        fontsize=9,
+        fontweight="bold",
+    )
+    ax_anos.set_title("Transmissões por Ano (2023 a 2026)", color="#f8fafc", fontsize=11, fontweight="bold", pad=10)
+    ax_anos.margins(y=0.2)
+
+    anteriores_txt = (
+        " | ".join(ind["transmissoes_anteriores"][:4])
+        if ind["transmissoes_anteriores"]
+        else "Sem transmissões anteriores"
+    )
+    resumo_anos_txt = "   •   ".join(
+        f"{ano}: {fmt_br(ind['por_ano'][ano]['qtd'])} (últ.: {ind['por_ano'][ano]['ultima']})"
+        for ano in ANOS_INDICADOR
+    )
+
+    fig.suptitle(
+        f"Indicador Completo — {nome_planilha} ({fmt_br(ind['total'])} registros)",
+        color="#ffffff",
+        fontsize=13,
+        fontweight="bold",
+        y=0.97,
+    )
+    fig.text(
+        0.5,
+        0.075,
+        f"Última transmissão: {ind['ultima_transmissao']}   |   Anteriores: {anteriores_txt}",
+        ha="center",
+        color="#cbd5e1",
+        fontsize=8.5,
+    )
+    fig.text(
+        0.5,
+        0.025,
+        resumo_anos_txt,
+        ha="center",
+        color="#94a3b8",
+        fontsize=8,
+    )
+    fig.tight_layout(rect=[0, 0.12, 1, 0.92])
     return fig
 
 
@@ -742,6 +853,7 @@ else:
             key=f"editor_{sel}_{busca}",
             column_config={
                 "Numero de serie": st.column_config.TextColumn(width=130),
+                "Serial de cadastro": st.column_config.TextColumn(width=140),
                 "Usuário": st.column_config.TextColumn(width=95),
                 "Operação": st.column_config.TextColumn(width=70),
                 "Data": st.column_config.TextColumn(width=80),
@@ -799,10 +911,44 @@ else:
                 st.toast("Alterações salvas com sucesso!")
                 st.rerun()
 
+        df_planilha_inteira = (
+            limpar_colunas_numero_serie(pd.concat([df_completo[~mask].copy(), df_editado], ignore_index=True))
+            if busca.strip()
+            else df_editado
+        )
+        indicadores = calcular_indicadores_planilha(df_planilha_inteira)
+
         st.divider()
         nome_exibicao = sel.replace(".csv", "")
-        st.subheader("📊 Gráfico de Indicadores")
-        fig_indicadores = gerar_grafico_indicadores(df_editado, nome_exibicao)
+        st.subheader(f"📊 Gráfico e Indicadores da Planilha Completa ({fmt_br(indicadores['total'])} registros)")
+
+        ci1, ci2, ci3 = st.columns(3)
+        with ci1.container(border=True):
+            st.metric("🚫 Nunca transmitiu", fmt_br(indicadores["nunca_transmitiu"]))
+        with ci2.container(border=True):
+            st.metric("⚠️ Sem equipamentos", fmt_br(indicadores["sem_equipamentos"]))
+        with ci3.container(border=True):
+            st.metric("🕒 Última transmissão", indicadores["ultima_transmissao"])
+
+        if indicadores["transmissoes_anteriores"]:
+            st.caption(
+                "**Datas e horários das transmissões anteriores:** "
+                + " • ".join(indicadores["transmissoes_anteriores"])
+            )
+        else:
+            st.caption("**Datas e horários das transmissões anteriores:** Sem transmissões anteriores")
+
+        cols_ano = st.columns(len(ANOS_INDICADOR))
+        for col_card, ano in zip(cols_ano, ANOS_INDICADOR):
+            dados_ano = indicadores["por_ano"][ano]
+            with col_card.container(border=True):
+                st.metric(f"📅 Ano {ano}", f"{fmt_br(dados_ano['qtd'])} reg.")
+                st.caption(
+                    f"Última: **{dados_ano['ultima']}**\n\n"
+                    f"Primeira: **{dados_ano['primeira']}**"
+                )
+
+        fig_indicadores = gerar_grafico_indicadores(df_planilha_inteira, nome_exibicao)
         st.pyplot(fig_indicadores, use_container_width=True)
         pdf_bytes = figura_para_pdf(fig_indicadores)
         plt.close(fig_indicadores)
