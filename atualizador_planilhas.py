@@ -998,25 +998,67 @@ else:
         df_completo = limpar_colunas_numero_serie(
             pd.read_csv(caminho_arquivo, dtype=str, keep_default_na=False).fillna("")
         )
+        if eh_planilha_basesg(sel):
+            df_completo = ajustar_colunas_basesg(df_completo)
 
+        mask = pd.Series(True, index=df_completo.index)
         if busca.strip():
             t = busca.strip().lower()
-            mask = df_completo.apply(lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(), axis=1)
-            df_show = df_completo[mask].copy()
-        else:
-            df_show = df_completo.copy()
+            mask = mask & df_completo.apply(
+                lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(),
+                axis=1,
+            )
 
-        if eh_planilha_basesg(sel):
-            df_show = ajustar_colunas_basesg(df_show)
-        else:
-            df_show = limpar_colunas_numero_serie(df_show)
+        filtros_ativos = []
+        with st.expander("🎛️ Filtros por Coluna do Quadro", expanded=False):
+            colunas_para_filtrar = st.multiselect(
+                "Escolha as colunas que deseja filtrar:",
+                options=list(df_completo.columns),
+                key=f"cols_filtro_{sel}",
+                placeholder="Selecione uma ou mais colunas...",
+            )
+            if colunas_para_filtrar:
+                grade_filtros = st.columns(min(3, len(colunas_para_filtrar)))
+                for idx_col, col_nome in enumerate(colunas_para_filtrar):
+                    slot = grade_filtros[idx_col % len(grade_filtros)]
+                    serie_col = df_completo[col_nome].fillna("").astype(str).str.strip()
+                    valores_unicos = sorted(serie_col.unique().tolist())
+                    rotulo_vazio = "(Vazio)"
+                    opcoes = [rotulo_vazio if v == "" else v for v in valores_unicos]
+
+                    if len(opcoes) <= 300:
+                        selecionados = slot.multiselect(
+                            f"Coluna: {col_nome}",
+                            options=opcoes,
+                            key=f"fval_{sel}_{col_nome}",
+                            placeholder="Todos os valores",
+                        )
+                        if selecionados:
+                            reais = {"" if s == rotulo_vazio else s for s in selecionados}
+                            mask = mask & serie_col.isin(reais)
+                            filtros_ativos.append(f"{col_nome}: {len(selecionados)}")
+                    else:
+                        termo_col = slot.text_input(
+                            f"Filtrar texto em {col_nome} ({fmt_br(len(opcoes))} valores):",
+                            key=f"ftxt_{sel}_{col_nome}",
+                            placeholder="Contém...",
+                        )
+                        if termo_col.strip():
+                            mask = mask & serie_col.str.lower().str.contains(termo_col.strip().lower(), regex=False)
+                            filtros_ativos.append(f"{col_nome} ~ '{termo_col.strip()}'")
+
+        df_show = limpar_colunas_numero_serie(df_completo[mask].copy())
+        tem_filtro = bool(busca.strip() or filtros_ativos)
+        sufixo_filtro = f" • Filtros ativos: {', '.join(filtros_ativos)}" if filtros_ativos else ""
 
         st.caption(
-            f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • "
+            f"📋 Exibindo **{fmt_br(len(df_show))}** de **{fmt_br(len(df_completo))}** registros "
+            f"({len(df_show.columns)} colunas){sufixo_filtro} • "
             f"*Clique duplo para editar ou use o '+' no final da tabela para incluir:*"
         )
 
         altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
+        chave_editor = f"editor_{sel}_{busca}_{'|'.join(filtros_ativos)}"
 
         df_editado = st.data_editor(
             df_show,
@@ -1024,7 +1066,7 @@ else:
             use_container_width=True,
             height=altura_tabela,
             hide_index=True,
-            key=f"editor_{sel}_{busca}",
+            key=chave_editor,
             column_config={
                 "Numero de serie": st.column_config.TextColumn(width=130),
                 "Serial de cadastro": st.column_config.TextColumn(width=140),
@@ -1063,7 +1105,7 @@ else:
         with col_salvar:
             if st.button("Salvar Edição", use_container_width=True, type="primary"):
                 _df_limpo = limpar_colunas_numero_serie(df_editado.fillna("").astype(str))
-                if busca.strip():
+                if tem_filtro:
                     _df_final = pd.concat([df_completo[~mask].copy(), _df_limpo], ignore_index=True)
                 else:
                     _df_final = _df_limpo
@@ -1087,7 +1129,7 @@ else:
 
         df_planilha_inteira = (
             limpar_colunas_numero_serie(pd.concat([df_completo[~mask].copy(), df_editado], ignore_index=True))
-            if busca.strip()
+            if tem_filtro
             else df_editado
         )
         indicadores = calcular_indicadores_planilha(df_planilha_inteira)
