@@ -574,8 +574,8 @@ else:
         with col_m2.container(border=True):
             st.metric("📊 Total Geral de Registros", f"{total_geral_registros:,}".replace(",", "."))
         with col_m3.container(border=True):
-            st.metric("📄 Última Planilha Salva", f"{registros_atual} registros")
-
+            st.metric("📄 Última Planilha Salva", f"{registros_atual} registros") 
+    
         cs, cb, cd = st.columns([3, 5, 1])
         sel = cs.selectbox("📁 Planilha selecionada:", salvos, format_func=lambda x: x.replace(".csv", ""))
         busca = cb.text_input(
