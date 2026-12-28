@@ -1,87 +1,72 @@
-import io
-import os
+import argparse
+import csv
+import json
 import re
 import unicodedata
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from string import Template
 
-import matplotlib.pyplot as plt
-import pandas as pd
-import streamlit as st
-import streamlit.components.v1 as components
-from gdrive_storage import ler_excel_drive, salvar_excel_drive, sincronizar_drive_para_local
+FUSO_MANAUS = timezone(timedelta(hours=-4))
 
-
-TITULO = "Telegestão | Manaus Luz"
-SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
-PASTA = "planilhas_salvas"
-if "drive_sincronizado" not in st.session_state:
-    sincronizar_drive_para_local(PASTA)
-    st.session_state["drive_sincronizado"] = True
-
-
-def fmt_br(valor) -> str:
-    return f"{int(valor):,}".replace(",", ".")
-
-
-def fmt_pct(valor: float) -> str:
-    return f"{valor:.2f}%".replace(".", ",")
-
-
-COLUNAS_BASESG = [
-    "Referencia",
-    "Latitude",
-    "Longitude",
-    "Numero de serie",
-    "Endereco Mac",
-    "Tipo de equipamento",
-    "Rota de Cadastro",
-    "Usuario",
-    "Data",
-    "Horário",
+STATUS_META = [
+    {
+        "key": "sem_equipamento",
+        "label": "Sem equipamento",
+        "color": "#111827",
+        "text_color": "#FFFFFF",
+    },
+    {
+        "key": "nunca_comunicou",
+        "label": "Nunca comunicou",
+        "color": "#DC2626",
+        "text_color": "#FFFFFF",
+    },
+    {
+        "key": "mais_24h",
+        "label": "Mais de 24h sem comunicar",
+        "color": "#A855F7",
+        "text_color": "#FFFFFF",
+    },
+    {
+        "key": "entre_6h_24h",
+        "label": "6h a 24h sem comunicar",
+        "color": "#2563EB",
+        "text_color": "#FFFFFF",
+    },
+    {
+        "key": "comunicando",
+        "label": "Comunicando (< 6h)",
+        "color": "#16A34A",
+        "text_color": "#FFFFFF",
+    },
 ]
 
-COLUNAS_OFICIAIS = [
-    "Usuário", "Operação", "Data", "Horário", "Número de Série Atual",
-    "Plaqueta Atual", "Local da Instalação", "Concentrador", "Ativo",
-    "Modelo da Lâmpada", "Observação", "Plaqueta Antiga", "Número de Série Antigo",
-]
+META_BY_KEY = {item["key"]: item for item in STATUS_META}
 
-EXTENSOES_EXCEL = {
-    ".xlsx": "openpyxl",
-    ".xlsm": "openpyxl",
-    ".xls": "xlrd",
-    ".xlsb": "pyxlsb",
-    ".ods": "odf",
-}
-EXTENSOES_ACEITAS = ["csv", "xlsx", "xlsm", "xls", "xlsb", "ods"]
-
-CHAVES_NUMERO_SERIE = {
-    "numero de serie",
-    "numero de serie atual",
-    "numero de serie antigo",
-    "numero serial",
-    "serial de cadastro",
-    "serial",
-    "n de serie",
-    "num serie",
+ALIASES_COLUNAS = {
+    "referencia": ["referencia", "plaqueta atual", "local da instalacao", "nome", "id"],
+    "serial": ["serial de cadastro", "numero de serie", "numero de serie atual", "numero serial", "serial"],
+    "data_geracao": ["data geracao", "data recebimento", "ultima transmissao", "ultima_transmissao", "data de transmissao", "data"],
+    "latitude": ["latitude", "lat"],
+    "longitude": ["longitude", "long", "lon", "lng"],
+    "rota_cadastro_ns": ["rota de cadastro (ns)"],
+    "rota_cadastro_ref": ["rota de cadastro (ref)", "rota de cadastro", "concentrador"],
+    "rota_comunicacao_ns": ["rota de comunicacao (ns)"],
+    "rota_comunicacao_ref": ["rota de comunicacao (ref)"],
+    "data_cadastro": ["data de instalacao", "data cadastro", "data_cadastro"],
 }
 
-ANOS_INDICADOR = (2023, 2024, 2025, 2026)
 
-
-def eh_planilha_basesg(nome_arquivo: str) -> bool:
-    return os.path.basename(nome_arquivo).lower().startswith("basesg")
-
-
-def _normalizar_nome_coluna(nome: str) -> str:
-    texto = unicodedata.normalize("NFKD", str(nome).strip())
+def normalizar_chave(nome):
+    texto = unicodedata.normalize("NFKD", str(nome or "").strip())
     texto = "".join(ch for ch in texto if not unicodedata.combining(ch))
     return " ".join(texto.lower().split())
 
 
-def limpar_numero_serie_valor(valor) -> str:
-    if pd.isna(valor):
+def limpar_serial(valor):
+    if valor is None:
         return ""
     texto = str(valor).strip()
     if not texto or texto.lower() in {"nan", "none", "null", "<na>"}:
@@ -89,1207 +74,737 @@ def limpar_numero_serie_valor(valor) -> str:
     return re.sub(r"[.,]0+$", "", texto)
 
 
-def limpar_colunas_numero_serie(df: pd.DataFrame) -> pd.DataFrame:
-    df_out = df.copy()
-    for col in df_out.columns:
-        if _normalizar_nome_coluna(col) in CHAVES_NUMERO_SERIE:
-            df_out[col] = df_out[col].apply(limpar_numero_serie_valor)
-    return df_out
-
-
-def _separar_data_horario_amt(serie: pd.Series) -> tuple[pd.Series, pd.Series]:
-    texto = serie.fillna("").astype(str).str.strip()
-    dt = pd.to_datetime(texto, errors="coerce", utc=True)
-    dt_manaus = dt.dt.tz_convert(ZoneInfo("America/Manaus"))
-
-    datas = dt_manaus.dt.strftime("%d/%m/%Y").fillna("")
-    horarios = dt_manaus.dt.strftime("%H:%M:%S (AMT)").fillna("")
-
-    falhou = dt.isna() & (texto != "")
-    datas = datas.where(~falhou, texto)
-    return datas, horarios
-
-
-def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
-    df_out = df.copy()
-    df_out.columns = [str(c).strip() for c in df_out.columns]
-
-    mapa_norm = {_normalizar_nome_coluna(c): c for c in df_out.columns}
-
-    lat_sep = pd.Series("", index=df_out.index)
-    lon_sep = pd.Series("", index=df_out.index)
-    col_geo = mapa_norm.get("geoposicao")
-    if col_geo is not None:
-        coords = (
-            df_out[col_geo]
-            .fillna("")
-            .astype(str)
-            .str.strip()
-            .str.extract(r"^\s*([+-]?\d+(?:[.,]\d+)?)\s*[,;\s]\s*([+-]?\d+(?:[.,]\d+)?)")
-        )
-        lat_sep = coords[0].fillna("").str.replace(",", ".", regex=False)
-        lon_sep = coords[1].fillna("").str.replace(",", ".", regex=False)
-
-    data_sep = pd.Series("", index=df_out.index)
-    hora_sep = pd.Series("", index=df_out.index)
-    col_dt_inst = mapa_norm.get("data de instalacao")
-    if col_dt_inst is not None:
-        data_sep, hora_sep = _separar_data_horario_amt(df_out[col_dt_inst])
-
-    aliases = {
-        "referencia": ["referencia", "plaqueta atual"],
-        "latitude": ["latitude", "lat"],
-        "longitude": ["longitude", "long", "lon"],
-        "numero de serie": ["numero de serie", "numero de serie atual", "numero serial", "serial de cadastro"],
-        "endereco mac": ["endereco mac", "mac"],
-        "tipo de equipamento": ["tipo de equipamento"],
-        "rota de cadastro": ["rota de cadastro"],
-        "usuario": ["usuario"],
-        "data": ["data"],
-        "horario": ["horario"],
-    }
-
-    resultado = pd.DataFrame(index=df_out.index)
-    usadas = {c for c in (col_geo, col_dt_inst) if c is not None}
-
-    for col_alvo in COLUNAS_BASESG:
-        chave = _normalizar_nome_coluna(col_alvo)
-        col_encontrada = None
-        for candidato in aliases.get(chave, [chave]):
-            if candidato in mapa_norm:
-                col_encontrada = mapa_norm[candidato]
-                break
-
-        if col_encontrada is not None:
-            serie = df_out[col_encontrada].fillna("").astype(str).str.strip()
-            if chave == "latitude":
-                serie = serie.where(serie != "", lat_sep)
-            elif chave == "longitude":
-                serie = serie.where(serie != "", lon_sep)
-            elif chave == "data":
-                serie = serie.where(serie != "", data_sep)
-            elif chave == "horario":
-                serie = serie.where(serie != "", hora_sep)
-            elif chave == "numero de serie":
-                serie = serie.apply(limpar_numero_serie_valor)
-            resultado[col_alvo] = serie
-            usadas.add(col_encontrada)
-        elif chave == "latitude":
-            resultado[col_alvo] = lat_sep
-        elif chave == "longitude":
-            resultado[col_alvo] = lon_sep
-        elif chave == "data":
-            resultado[col_alvo] = data_sep
-        elif chave == "horario":
-            resultado[col_alvo] = hora_sep
-        else:
-            resultado[col_alvo] = ""
-
-    for c in df_out.columns:
-        if c not in usadas:
-            resultado[c] = df_out[c]
-
-    return limpar_colunas_numero_serie(resultado)
-
-
-def nome_base_planilha(nome_arquivo: str) -> str:
-    base = os.path.splitext(os.path.basename(nome_arquivo))[0].strip()
-    return base.removeprefix("atualizado_")
-
-
-USUARIOS = dict(st.secrets["usuarios"]) if "usuarios" in st.secrets else {}
-ADMINS = ["admin", "gerente"]
-
-ARQUIVO_LOGS = os.path.join(PASTA, "_logs_acesso.csv")
-ARQUIVO_LOGS_ACOES = os.path.join(PASTA, "_logs_acoes.csv")
-
-
-def registrar_acesso(usuario, ip_publico="", ip_local=""):
-    try:
-        headers = st.context.headers
-        xff = headers.get("X-Forwarded-For", "")
-        ips_header = [i.strip() for i in xff.split(",") if i.strip()]
-        ip_servidor = next(
-            (i for i in ips_header if not i.startswith(("10.", "172.", "192.168."))),
-            ips_header[0] if ips_header else "Não identificado",
-        )
-    except Exception:
-        ip_servidor = "Não identificado"
-
-    ip_pub_final = ip_publico.strip() if ip_publico.strip() else ip_servidor
-    ip_loc_final = ip_local.strip() if ip_local.strip() else "Bloqueado pelo navegador"
-
-    agora = datetime.now(ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M:%S")
-    novo_log = pd.DataFrame([{
-        "Data/Hora": agora,
-        "Usuário": usuario,
-        "IP Público": ip_pub_final,
-        "IP Rede Local": ip_loc_final,
-    }])
-
-    if os.path.exists(ARQUIVO_LOGS):
-        df_logs = pd.read_csv(ARQUIVO_LOGS, dtype=str)
-        df_logs = pd.concat([novo_log, df_logs], ignore_index=True)
-    else:
-        df_logs = novo_log
-
-    df_logs.to_csv(ARQUIVO_LOGS, index=False, encoding="utf-8-sig")
-
-
-def registrar_acao_planilha(usuario, acao, planilha):
-    agora = datetime.now(ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M:%S")
-    novo_log = pd.DataFrame([{
-        "Data/Hora": agora,
-        "Usuário": usuario,
-        "Ação": acao,
-        "Planilha": planilha,
-    }])
-    if os.path.exists(ARQUIVO_LOGS_ACOES):
-        df_logs = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
-        df_logs = pd.concat([novo_log, df_logs], ignore_index=True)
-    else:
-        df_logs = novo_log
-    df_logs.to_csv(ARQUIVO_LOGS_ACOES, index=False, encoding="utf-8-sig")
-
-
-def descrever_alteracoes(df_antes, df_depois):
-    antes = df_antes.fillna("").astype(str).reset_index(drop=True)
-    depois = df_depois.fillna("").astype(str).reset_index(drop=True)
-    detalhes = []
-
-    if len(depois) > len(antes):
-        novas = depois.iloc[len(antes):]
-        for _, row in novas.iterrows():
-            vals = [f"{c}: {v}" for c, v in row.items() if str(v).strip() != ""]
-            resumo = ", ".join(vals[:4]) if vals else "linha em branco"
-            detalhes.append(f"Criou linha ({resumo})")
-    elif len(depois) < len(antes):
-        detalhes.append(f"Excluiu {len(antes) - len(depois)} linha(s)")
-
-    min_len = min(len(antes), len(depois))
-    for i in range(min_len):
-        for col in antes.columns:
-            if col in depois.columns:
-                v_ant = str(antes.at[i, col]).strip()
-                v_nov = str(depois.at[i, col]).strip()
-                if v_ant != v_nov:
-                    if v_nov == "":
-                        detalhes.append(f"Apagou célula [{col}] (era '{v_ant}')")
-                    elif v_ant == "":
-                        detalhes.append(f"Preencheu [{col}]: '{v_nov}'")
-                    else:
-                        detalhes.append(f"Alterou [{col}]: '{v_ant}' ➔ '{v_nov}'")
-
-    if not detalhes:
-        return "Salvou sem alterações de conteúdo"
-    return " | ".join(detalhes[:5]) + (" ..." if len(detalhes) > 5 else "")
-
-
-def _encontrar_coluna(df: pd.DataFrame, candidatos: list[str]) -> str | None:
-    mapa_norm = {_normalizar_nome_coluna(c): c for c in df.columns}
-    for cand in candidatos:
-        if cand in mapa_norm:
-            return mapa_norm[cand]
+def buscar_campo(registro, campo_logico):
+    mapa = {normalizar_chave(k): v for k, v in registro.items()}
+    for candidato in ALIASES_COLUNAS.get(campo_logico, [campo_logico]):
+        if candidato in mapa:
+            return mapa[candidato]
     return None
 
 
-def _extrair_datetimes_transmissao(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
-    col_data = _encontrar_coluna(
-        df,
-        ["data geracao", "data recebimento", "ultima transmissao", "data de transmissao", "data de instalacao", "data"],
-    )
-    if col_data is None:
-        vazio_dt = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
-        vazio_txt = pd.Series("", index=df.index, dtype="object")
-        return vazio_dt, vazio_txt
+def converter_coord(valor, limite):
+    if valor is None:
+        return None
+    texto = str(valor).strip().replace(",", ".")
+    if not texto:
+        return None
+    try:
+        num = float(texto)
+    except ValueError:
+        return None
+    if num == 0 or abs(num) > limite:
+        return None
+    return num
 
-    bruto = df[col_data].fillna("").astype(str).str.strip()
-    col_hora = _encontrar_coluna(df, ["horario", "hora"])
-    if col_hora is not None and _normalizar_nome_coluna(col_data) == "data":
-        hora_limpa = (
-            df[col_hora]
-            .fillna("")
-            .astype(str)
-            .str.replace(r"\s*\([^)]*\)", "", regex=True)
-            .str.strip()
-        )
-        combinado = bruto.where(hora_limpa == "", bruto + " " + hora_limpa)
+
+def parse_data_hora(valor):
+    if valor is None:
+        return None
+    texto = str(valor).strip()
+    if not texto:
+        return None
+    baixo = texto.lower()
+    if baixo in {"null", "none", "nan"} or "nunca transmit" in baixo:
+        return None
+
+    texto_limpo = re.sub(r"\s*\([^)]*\)", "", texto).strip()
+    for fmt in (
+        "%d/%m/%Y %H:%M:%S",
+        "%d/%m/%Y %H:%M",
+        "%d/%m/%Y",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%d",
+    ):
+        try:
+            dt = datetime.strptime(texto_limpo, fmt)
+            return dt.replace(tzinfo=FUSO_MANAUS)
+        except ValueError:
+            continue
+
+    iso = texto_limpo[:-1] + "+00:00" if texto_limpo.endswith("Z") else texto_limpo
+    try:
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=FUSO_MANAUS)
+        return dt.astimezone(FUSO_MANAUS)
+    except ValueError:
+        return None
+
+
+def formatar_duracao(horas):
+    if horas is None:
+        return "Sem registro de transmissao"
+    total_minutos = max(0, int(round(horas * 60)))
+    dias, rem_minutos = divmod(total_minutos, 1440)
+    hrs, mins = divmod(rem_minutos, 60)
+    if days_val := dias:
+        return f"{days_val}d {hrs}h {mins}min"
+    return f"{hrs}h {mins}min"
+
+
+def classificar_registro(registro, idx, reference_dt):
+    lat = converter_coord(buscar_campo(registro, "latitude"), 90.0)
+    lon = converter_coord(buscar_campo(registro, "longitude"), 180.0)
+    if lat is None or lon is None:
+        return None
+
+    serial = limpar_serial(buscar_campo(registro, "serial"))
+    referencia = str(buscar_campo(registro, "referencia") or "").strip()
+    rota_cad_ref = str(buscar_campo(registro, "rota_cadastro_ref") or "").strip()
+    rota_cad_ns = limpar_serial(buscar_campo(registro, "rota_cadastro_ns"))
+    rota_com_ref = str(buscar_campo(registro, "rota_comunicacao_ref") or "").strip()
+    rota_com_ns = limpar_serial(buscar_campo(registro, "rota_comunicacao_ns"))
+
+    bruto_tx = str(buscar_campo(registro, "data_geracao") or "").strip()
+    dt_tx = parse_data_hora(bruto_tx)
+    dt_cad = parse_data_hora(buscar_campo(registro, "data_cadastro"))
+
+    possui_equip = serial != ""
+    diff_hours = None
+    if dt_tx is not None:
+        diff_hours = (reference_dt - dt_tx).total_seconds() / 3600.0
+
+    if not possui_equip:
+        status_key = "sem_equipamento"
+    elif "nunca transmit" in bruto_tx.lower() or dt_tx is None:
+        status_key = "nunca_comunicou"
+    elif diff_hours > 24.0:
+        status_key = "mais_24h"
+    elif diff_hours >= 6.0:
+        status_key = "entre_6h_24h"
     else:
-        combinado = bruto
+        status_key = "comunicando"
 
-    dt = pd.to_datetime(combinado, dayfirst=True, errors="coerce")
-    return dt, bruto
+    meta = META_BY_KEY[status_key]
+    data_ref = dt_tx or dt_cad
+    ano_label = str(data_ref.year) if data_ref else "Sem registro de transmissao"
+    mes_label = f"{data_ref.month:02d}" if data_ref else "Sem mes"
+    dia_label = f"{data_ref.day:02d}" if data_ref else "Sem dia"
 
-
-def _formatar_data_hora(valor_dt) -> str:
-    if pd.isna(valor_dt):
-        return "Sem registro"
-    ts = pd.Timestamp(valor_dt)
-    if ts.hour == 0 and ts.minute == 0 and ts.second == 0:
-        return ts.strftime("%d/%m/%Y 00:00")
-    if ts.second == 0:
-        return ts.strftime("%d/%m/%Y %H:%M")
-    return ts.strftime("%d/%m/%Y %H:%M:%S")
-
-
-def _converter_coordenada(serie: pd.Series, limite: float) -> pd.Series:
-    limpa = (
-        serie.fillna("")
-        .astype(str)
-        .str.strip()
-        .str.replace(",", ".", regex=False)
-    )
-    num = pd.to_numeric(limpa, errors="coerce")
-    return num.where((num.abs() <= limite) & (num != 0))
-
-
-def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
-    col_lat = _encontrar_coluna(df, ["latitude", "lat"])
-    col_lon = _encontrar_coluna(df, ["longitude", "long", "lon", "lng"])
-    if col_lat is None or col_lon is None:
-        return pd.DataFrame(columns=["lat", "lon", "status", "cor", "referencia", "serial", "ultima_data", "rota"])
-
-    lat = _converter_coordenada(df[col_lat], 90.0)
-    lon = _converter_coordenada(df[col_lon], 180.0)
-    validos = lat.notna() & lon.notna()
-    if not validos.any():
-        return pd.DataFrame(columns=["lat", "lon", "status", "cor", "referencia", "serial", "ultima_data", "rota"])
-
-    col_serial = _encontrar_coluna(
-        df,
-        ["serial de cadastro", "numero de serie", "numero de serie atual", "numero serial", "serial"],
-    )
-    col_ref = _encontrar_coluna(df, ["referencia", "plaqueta atual", "local da instalacao"])
-    col_rota = _encontrar_coluna(df, ["rota de cadastro (ref)", "rota de cadastro (ns)", "rota de cadastro", "concentrador"])
-
-    dt_transm, texto_transm = _extrair_datetimes_transmissao(df)
-    seriais = (
-        df[col_serial].apply(limpar_numero_serie_valor)
-        if col_serial is not None
-        else pd.Series("", index=df.index)
-    )
-    texto_norm = texto_transm.str.lower().str.strip()
-
-    sem_equip = seriais == ""
-    nunca_transm = (~sem_equip) & (
-        texto_norm.str.contains("nunca transmit", na=False)
-        | (dt_transm.isna() & (texto_norm == ""))
-    )
-
-    status = pd.Series("Com transmissão", index=df.index)
-    status = status.mask(nunca_transm, "Nunca transmitiu")
-    status = status.mask(sem_equip, "Sem equipamentos")
-
-    mapa_cores = {
-        "Com transmissão": "#10b981",
-        "Nunca transmitiu": "#ef4444",
-        "Sem equipamentos": "#f59e0b",
-    }
-
-    pontos = pd.DataFrame({
-        "lat": lat[validos].astype(float),
-        "lon": lon[validos].astype(float),
-        "status": status[validos],
-        "cor": status[validos].map(mapa_cores),
-        "referencia": df.loc[validos, col_ref].astype(str) if col_ref else "",
-        "serial": seriais[validos],
-        "ultima_data": texto_transm[validos],
-        "rota": df.loc[validos, col_rota].astype(str) if col_rota else "",
-    })
-    return pontos.reset_index(drop=True)
-
-
-def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
-    total = len(df)
-    col_serial = _encontrar_coluna(
-        df,
-        ["serial de cadastro", "numero de serie", "numero de serie atual", "numero serial", "serial"],
-    )
-    if col_serial is not None:
-        seriais = df[col_serial].apply(limpar_numero_serie_valor)
-        mask_sem_equip = seriais == ""
-    else:
-        mask_sem_equip = pd.Series(False, index=df.index)
-
-    dt_transm, texto_transm = _extrair_datetimes_transmissao(df)
-    texto_norm = texto_transm.str.lower().str.strip()
-    mask_nunca = (~mask_sem_equip) & (
-        texto_norm.str.contains("nunca transmit", na=False)
-        | (dt_transm.isna() & (texto_norm == ""))
-    )
-
-    dt_validas = dt_transm[~mask_sem_equip & ~mask_nunca].dropna().sort_values(ascending=False)
-    ultima_dt = dt_validas.iloc[0] if not dt_validas.empty else pd.NaT
-
-    unicas_desc = dt_validas.drop_duplicates()
-    anteriores_dt = unicas_desc.iloc[1:7].tolist()
-
-    por_ano = {}
-    for ano in ANOS_INDICADOR:
-        serie_ano = dt_validas[dt_validas.dt.year == ano]
-        qtd_ano = int(len(serie_ano))
-        pct_ano = (qtd_ano / total * 100.0) if total > 0 else 0.0
-        por_ano[ano] = {
-            "qtd": qtd_ano,
-            "pct": pct_ano,
-            "ultima": _formatar_data_hora(serie_ano.iloc[0]) if not serie_ano.empty else "Sem registro",
-            "primeira": _formatar_data_hora(serie_ano.iloc[-1]) if not serie_ano.empty else "Sem registro",
-        }
-
-    if not pd.isna(ultima_dt):
-        ref_ts = pd.Timestamp(ultima_dt)
-        inicio_janela = ref_ts - pd.Timedelta(days=30)
-        dt_ultimo_mes = dt_validas[(dt_validas >= inicio_janela) & (dt_validas <= ref_ts)]
-        qtd_ultimo_mes = int(len(dt_ultimo_mes))
-        pct_ultimo_mes = (qtd_ultimo_mes / total * 100.0) if total > 0 else 0.0
-        periodo_ultimo_mes = f"{inicio_janela.strftime('%d/%m/%Y')} a {ref_ts.strftime('%d/%m/%Y')}"
-
-        agrupado_dias = (
-            dt_ultimo_mes.dt.floor("D")
-            .value_counts()
-            .sort_index(ascending=False)
-        )
-        detalhes_dias = []
-        for dia_ts, qtd_dia in agrupado_dias.items():
-            registros_dia = dt_ultimo_mes[dt_ultimo_mes.dt.floor("D") == dia_ts]
-            pct_dia_total = (int(qtd_dia) / total * 100.0) if total > 0 else 0.0
-            pct_dia_mes = (int(qtd_dia) / qtd_ultimo_mes * 100.0) if qtd_ultimo_mes > 0 else 0.0
-            detalhes_dias.append({
-                "Data": dia_ts.strftime("%d/%m/%Y"),
-                "Transmissões": fmt_br(int(qtd_dia)),
-                "% sobre a Planilha": fmt_pct(pct_dia_total),
-                "% no Último Mês": fmt_pct(pct_dia_mes),
-                "Primeiro Horário": registros_dia.min().strftime("%H:%M:%S"),
-                "Último Horário": registros_dia.max().strftime("%H:%M:%S"),
-            })
-        df_ultimo_mes = pd.DataFrame(detalhes_dias)
-    else:
-        qtd_ultimo_mes = 0
-        pct_ultimo_mes = 0.0
-        periodo_ultimo_mes = "Sem transmissões registradas"
-        df_ultimo_mes = pd.DataFrame(
-            columns=["Data", "Transmissões", "% sobre a Planilha", "% no Último Mês", "Primeiro Horário", "Último Horário"]
-        )
+    identificador = referencia or serial or f"PT-{idx + 1:05d}"
+    nome_exibicao = rota_cad_ref or rota_com_ref or (f"Serial {serial}" if serial else "Sem equipamento")
 
     return {
-        "total": int(total),
-        "nunca_transmitiu": int(mask_nunca.sum()),
-        "sem_equipamentos": int(mask_sem_equip.sum()),
-        "transmitindo": int(len(dt_validas)),
-        "ultima_transmissao": _formatar_data_hora(ultima_dt),
-        "transmissoes_anteriores": [_formatar_data_hora(v) for v in anteriores_dt],
-        "por_ano": por_ano,
-        "qtd_ultimo_mes": qtd_ultimo_mes,
-        "pct_ultimo_mes": pct_ultimo_mes,
-        "periodo_ultimo_mes": periodo_ultimo_mes,
-        "df_ultimo_mes": df_ultimo_mes,
+        "uid": f"{idx}_{identificador}",
+        "id": identificador,
+        "serial": serial or "Sem equipamento",
+        "nome": nome_exibicao,
+        "rota_cadastro_ns": rota_cad_ns,
+        "rota_cadastro_ref": rota_cad_ref,
+        "rota_comunicacao_ns": rota_com_ns,
+        "rota_comunicacao_ref": rota_com_ref,
+        "latitude": lat,
+        "longitude": lon,
+        "possui_equipamento": possui_equip,
+        "status_key": status_key,
+        "status_label": meta["label"],
+        "color": meta["color"],
+        "text_color": meta["text_color"],
+        "ultima_transmissao": dt_tx.isoformat() if dt_tx else None,
+        "ultima_transmissao_fmt": (
+            dt_tx.strftime("%d/%m/%Y %H:%M")
+            if dt_tx
+            else "nunca transmitiu"
+        ),
+        "tempo_sem_comunicar": formatar_duracao(diff_hours),
+        "horas_sem_comunicar": round(diff_hours, 2) if diff_hours is not None else None,
+        "ano": ano_label,
+        "mes": mes_label,
+        "dia_mes": dia_label,
     }
 
 
-def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
-    ind = calcular_indicadores_planilha(df)
-
-    fig, (ax_status, ax_anos) = plt.subplots(1, 2, figsize=(13.2, 6.2), dpi=160)
-    fig.patch.set_facecolor("#0b111e")
-
-    valores_status = [ind["transmitindo"], ind["nunca_transmitiu"], ind["sem_equipamentos"]]
-    labels_status = ["Com transmissão", "Nunca transmitiu", "Sem equipamentos"]
-    cores_status = ["#10b981", "#ef4444", "#f59e0b"]
-
-    pares_s = [(l, v, c) for l, v, c in zip(labels_status, valores_status, cores_status) if v > 0]
-    ax_status.set_facecolor("#0b111e")
-    if pares_s:
-        ls, vs, cs = zip(*pares_s)
-        total_s = sum(vs)
-        wedges_s, _ = ax_status.pie(
-            vs,
-            colors=cs,
-            startangle=135,
-            counterclock=False,
-            wedgeprops={"width": 0.42, "edgecolor": "#0b111e", "linewidth": 2.5},
-        )
-        ax_status.text(
-            0,
-            0.05,
-            fmt_br(total_s),
-            ha="center",
-            va="center",
-            color="#ffffff",
-            fontsize=15,
-            fontweight="bold",
-        )
-        ax_status.text(
-            0,
-            -0.16,
-            "pontos totais",
-            ha="center",
-            va="center",
-            color="#94a3b8",
-            fontsize=8.5,
-        )
-        leg_s = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_s * 100)})" for l, v in zip(ls, vs)]
-        ax_status.legend(
-            wedges_s,
-            leg_s,
-            loc="upper center",
-            bbox_to_anchor=(0.5, -0.02),
-            frameon=False,
-            labelcolor="#e2e8f0",
-            fontsize=9,
-        )
-    ax_status.set_title("Status Geral da Planilha", color="#f8fafc", fontsize=11.5, fontweight="bold", pad=12)
-
-    cores_anos = ["#38bdf8", "#818cf8", "#a855f7", "#2563eb"]
-    pares_a = [
-        (str(a), ind["por_ano"][a]["qtd"], c)
-        for a, c in zip(ANOS_INDICADOR, cores_anos)
-        if ind["por_ano"][a]["qtd"] > 0
+def dados_exemplo_tela_hoje():
+    return [
+        {
+            "Referencia": "205810-A",
+            "Serial de cadastro": "210549112224",
+            "Data geracao": "28/12/2026 17:47",
+            "Data recebimento": "28/12/2026 17:47",
+            "Latitude": "-3,046463",
+            "Longitude": "-60,011661",
+            "Rota de cadastro (NS)": "2103461128501.0",
+            "Rota de cadastro (REF)": "Rede 10 - 205810",
+            "Rota de comunicacao (NS)": "2103461128501.0",
+            "Rota de comunicacao (REF)": "Rede 10 - 205810",
+        },
+        {
+            "Referencia": "219493-B",
+            "Serial de cadastro": "2119496180104",
+            "Data geracao": "28/12/2026 17:26",
+            "Data recebimento": "28/12/2026 17:26",
+            "Latitude": "-3,036314",
+            "Longitude": "-59,99006",
+            "Rota de cadastro (NS)": "2139461284252.0",
+            "Rota de cadastro (REF)": "Rede 167 - 219493",
+            "Rota de comunicacao (NS)": "2327531505278.0",
+            "Rota de comunicacao (REF)": "Rede 94 - 235604",
+        },
+        {
+            "Referencia": "204174-C",
+            "Serial de cadastro": "2101496085031",
+            "Data geracao": "28/12/2026 17:08",
+            "Data recebimento": "28/12/2026 17:08",
+            "Latitude": "-3,038044664681989",
+            "Longitude": "-60,00234762883608",
+            "Rota de cadastro (NS)": "2615574943511.0",
+            "Rota de cadastro (REF)": "Rede 02 - 204174",
+            "Rota de comunicacao (NS)": "2615574943511.0",
+            "Rota de comunicacao (REF)": "Rede 02 - 204174",
+        },
+        {
+            "Referencia": "310478-D",
+            "Serial de cadastro": "2105491112375",
+            "Data geracao": "28/12/2026 17:24",
+            "Data recebimento": "28/12/2026 17:24",
+            "Latitude": "-3,053637",
+            "Longitude": "-60,015171",
+            "Rota de cadastro (NS)": "2015451057172.0",
+            "Rota de cadastro (REF)": "Rede 09 - 310478",
+            "Rota de comunicacao (NS)": "2015451057172.0",
+            "Rota de comunicacao (REF)": "Rede 09 - 310478",
+        },
+        {
+            "Referencia": "204174-E",
+            "Serial de cadastro": "2101496085157",
+            "Data geracao": "28/12/2026 17:06",
+            "Data recebimento": "28/12/2026 17:07",
+            "Latitude": "-3,0366",
+            "Longitude": "-60,000371",
+            "Rota de cadastro (NS)": "2615574943511.0",
+            "Rota de cadastro (REF)": "Rede 02 - 204174",
+            "Rota de comunicacao (NS)": "2615574943511.0",
+            "Rota de comunicacao (REF)": "Rede 02 - 204174",
+        },
+        {
+            "Referencia": "205810-F",
+            "Serial de cadastro": "2101496086094",
+            "Data geracao": "28/12/2026 17:46",
+            "Data recebimento": "28/12/2026 17:46",
+            "Latitude": "-3,049613",
+            "Longitude": "-60,009057",
+            "Rota de cadastro (NS)": "2103461128501.0",
+            "Rota de cadastro (REF)": "Rede 10 - 205810",
+            "Rota de comunicacao (NS)": "2103461128501.0",
+            "Rota de comunicacao (REF)": "Rede 10 - 205810",
+        },
+        {
+            "Referencia": "204174-NUNCA",
+            "Serial de cadastro": "2101496085103",
+            "Data geracao": "nunca transmitiu",
+            "Data recebimento": "",
+            "Latitude": "-3,039766",
+            "Longitude": "-59,997116",
+            "Rota de cadastro (NS)": "2615574943511.0",
+            "Rota de cadastro (REF)": "Rede 02 - 204174",
+            "Rota de comunicacao (NS)": "",
+            "Rota de comunicacao (REF)": "",
+        },
+        {
+            "Referencia": "310478-G",
+            "Serial de cadastro": "2105491112328",
+            "Data geracao": "28/12/2026 17:00",
+            "Data recebimento": "28/12/2026 17:03",
+            "Latitude": "-3,050807",
+            "Longitude": "-60,014556",
+            "Rota de cadastro (NS)": "2015451057172.0",
+            "Rota de cadastro (REF)": "Rede 09 - 310478",
+            "Rota de comunicacao (NS)": "2015451057172.0",
+            "Rota de comunicacao (REF)": "Rede 09 - 310478",
+        },
+        {
+            "Referencia": "205810-H",
+            "Serial de cadastro": "2101496085967",
+            "Data geracao": "28/12/2026 17:29",
+            "Data recebimento": "28/12/2026 17:29",
+            "Latitude": "-3,050088",
+            "Longitude": "-60,008857",
+            "Rota de cadastro (NS)": "2103461128501.0",
+            "Rota de cadastro (REF)": "Rede 10 - 205810",
+            "Rota de comunicacao (NS)": "2103461128501.0",
+            "Rota de comunicacao (REF)": "Rede 10 - 205810",
+        },
+        {
+            "Referencia": "TESTE-6H",
+            "Serial de cadastro": "2105491199001",
+            "Data geracao": "28/12/2026 11:30",
+            "Data recebimento": "28/12/2026 11:30",
+            "Latitude": "-3,042500",
+            "Longitude": "-60,005100",
+            "Rota de cadastro (NS)": "2103461128501.0",
+            "Rota de cadastro (REF)": "Rede 10 - 205810",
+            "Rota de comunicacao (NS)": "2103461128501.0",
+            "Rota de comunicacao (REF)": "Rede 10 - 205810",
+        },
+        {
+            "Referencia": "TESTE-24H",
+            "Serial de cadastro": "2105491199002",
+            "Data geracao": "26/12/2026 15:10",
+            "Data recebimento": "26/12/2026 15:10",
+            "Latitude": "-3,031200",
+            "Longitude": "-60,019800",
+            "Rota de cadastro (NS)": "2015451057172.0",
+            "Rota de cadastro (REF)": "Rede 09 - 310478",
+            "Rota de comunicacao (NS)": "2015451057172.0",
+            "Rota de comunicacao (REF)": "Rede 09 - 310478",
+        },
+        {
+            "Referencia": "TESTE-SEM-EQUIP",
+            "Serial de cadastro": "",
+            "Data geracao": "",
+            "Data recebimento": "",
+            "Latitude": "-3,048900",
+            "Longitude": "-59,993500",
+            "Rota de cadastro (NS)": "",
+            "Rota de cadastro (REF)": "Rede 02 - 204174",
+            "Rota de comunicacao (NS)": "",
+            "Rota de comunicacao (REF)": "",
+        },
     ]
-    ax_anos.set_facecolor("#0b111e")
-    if pares_a:
-        la, va, ca = zip(*pares_a)
-        total_a = sum(va)
-        wedges_a, _ = ax_anos.pie(
-            va,
-            colors=ca,
-            startangle=135,
-            counterclock=False,
-            wedgeprops={"width": 0.42, "edgecolor": "#0b111e", "linewidth": 2.5},
-        )
-        ax_anos.text(
-            0,
-            0.06,
-            fmt_pct(ind["pct_ultimo_mes"]),
-            ha="center",
-            va="center",
-            color="#38bdf8",
-            fontsize=14,
-            fontweight="bold",
-        )
-        ax_anos.text(
-            0,
-            -0.16,
-            "no último mês",
-            ha="center",
-            va="center",
-            color="#94a3b8",
-            fontsize=8.5,
-        )
-        leg_a = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_a * 100)})" for l, v in zip(la, va)]
-        ax_anos.legend(
-            wedges_a,
-            leg_a,
-            loc="upper center",
-            bbox_to_anchor=(0.5, -0.02),
-            frameon=False,
-            labelcolor="#e2e8f0",
-            fontsize=9,
-        )
-    ax_anos.set_title("Transmissões por Ano (2023 a 2026)", color="#f8fafc", fontsize=11.5, fontweight="bold", pad=12)
-
-    anteriores_txt = (
-        " | ".join(ind["transmissoes_anteriores"][:4])
-        if ind["transmissoes_anteriores"]
-        else "Sem transmissões anteriores"
-    )
-    resumo_anos_txt = "   •   ".join(
-        f"{ano}: {fmt_br(ind['por_ano'][ano]['qtd'])} (últ.: {ind['por_ano'][ano]['ultima']})"
-        for ano in ANOS_INDICADOR
-    )
-
-    fig.suptitle(
-        f"Indicador Completo — {nome_planilha} ({fmt_br(ind['total'])} registros)",
-        color="#ffffff",
-        fontsize=13,
-        fontweight="bold",
-        y=0.97,
-    )
-    fig.text(
-        0.5,
-        0.065,
-        (
-            f"Último mês ({ind['periodo_ultimo_mes']}): {fmt_br(ind['qtd_ultimo_mes'])} "
-            f"({fmt_pct(ind['pct_ultimo_mes'])})   |   Última transmissão: {ind['ultima_transmissao']}"
-        ),
-        ha="center",
-        color="#38bdf8",
-        fontsize=8.5,
-        fontweight="bold",
-    )
-    fig.text(
-        0.5,
-        0.022,
-        f"Anteriores: {anteriores_txt}   |   {resumo_anos_txt}",
-        ha="center",
-        color="#94a3b8",
-        fontsize=7.6,
-    )
-    fig.tight_layout(rect=[0, 0.10, 1, 0.92])
-    return fig
 
 
-def figura_para_pdf(fig) -> bytes:
-    buffer = io.BytesIO()
-    fig.savefig(buffer, format="pdf", bbox_inches="tight", facecolor=fig.get_facecolor())
-    buffer.seek(0)
-    return buffer.getvalue()
+def carregar_registros(input_path):
+    if not input_path:
+        return dados_exemplo_tela_hoje()
 
-
-st.set_page_config(page_title="Telegestão - Manaus Luz", page_icon="💡", layout="wide")
-os.makedirs(PASTA, exist_ok=True)
-
-st.markdown("""<style>
-.stApp { background-color: #0b111e; color: #ffffff; }
-.block-container { padding-left: 1rem !important; padding-right: 1rem !important; max-width: 100% !important; }
-
-.login-card { background-color: #131c31; padding: 25px; border-radius: 12px; border: 1px solid #1e293b; text-align: center; margin-bottom: 20px; }
-.login-title { font-size: 19px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
-.login-sub { font-size: 13px; color: #94a3b8; }
-.header-int { font-size: 18px; font-weight: 700; color: #ffffff; }
-label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 700 !important; }
-
-.stTextInput > div > div > input {
-    background-color: #1e2530 !important;
-    color: #ffffff !important;
-    border: 1px solid #334155 !important;
-    font-weight: 700 !important;
-}
-.stTextInput > div > div > input::placeholder {
-    color: #cbd5e1 !important;
-    font-weight: 600 !important;
-    opacity: 1 !important;
-}
-
-.stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button, [data-testid="stFileUploaderDropzone"] button {
-    background-color: #2563eb !important;
-    color: #ffffff !important;
-    border: none !important;
-    font-weight: 700 !important;
-}
-
-[data-testid="stExpander"] {
-    background-color: #131c31 !important;
-    border: 1px solid #334155 !important;
-    border-radius: 8px !important;
-}
-[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p {
-    background-color: #1e293b !important;
-    color: #ffffff !important;
-    font-weight: 700 !important;
-    border-radius: 8px !important;
-}
-
-[data-testid="stFileUploaderDropzone"] {
-    background-color: #1e2530 !important;
-    border: 1px dashed #475569 !important;
-    color: #ffffff !important;
-}
-[data-testid="stFileUploaderDropzone"] span, [data-testid="stFileUploaderDropzone"] small {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
-
-[data-testid="stSelectbox"] > div > div {
-    background-color: #1e2530 !important;
-    border: 1px solid #334155 !important;
-}
-[data-testid="stSelectbox"] div, [data-testid="stSelectbox"] span {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
-[data-testid="stSelectbox"] svg {
-    fill: #ffffff !important;
-}
-div[data-baseweb="select"] * {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
-div[data-baseweb="select"] > div {
-    background-color: #1e2530 !important;
-    border: 1px solid #334155 !important;
-}
-ul[data-baseweb="menu"] {
-    background-color: #1e2530 !important;
-}
-ul[data-baseweb="menu"] li {
-    color: #ffffff !important;
-    font-weight: 600 !important;
-}
-ul[data-baseweb="menu"] li:hover {
-    background-color: #2563eb !important;
-}
-</style>""", unsafe_allow_html=True)
-
-if "logado" not in st.session_state:
-    st.session_state.logado = False
-if "up_key" not in st.session_state:
-    st.session_state.up_key = 0
-
-
-def limpar_dataframe(df: pd.DataFrame) -> pd.DataFrame:
-    df = df.copy()
-    df.columns = [str(c).strip() for c in df.columns]
-    for c in df.columns:
-        df[c] = (
-            df[c]
-            .fillna("")
-            .astype(str)
-            .str.strip()
-            .replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
-        )
-    df = df.loc[:, ~(df.columns.str.startswith("Unnamed") & (df == "").all())]
-    return limpar_colunas_numero_serie(df)
-
-
-def ler_arquivo_flexivel(arq) -> pd.DataFrame:
-    ext = os.path.splitext(arq.name)[1].lower()
-    conteudo = arq.getvalue()
+    caminho = Path(input_path)
+    ext = caminho.suffix.lower()
+    if ext == ".json":
+        with caminho.open("r", encoding="utf-8") as fh:
+            dados = json.load(fh)
+        if isinstance(dados, dict) and "pontos" in dados:
+            return dados["pontos"]
+        return dados
 
     if ext == ".csv":
         for enc in ("utf-8-sig", "utf-8", "latin1", "cp1252"):
-            for sep in (None, ";", ",", "\t"):
-                try:
-                    texto = conteudo.decode(enc)
-                    df = pd.read_csv(
-                        io.StringIO(texto),
-                        sep=sep,
-                        engine="python" if sep is None else "c",
-                        dtype=str,
-                        keep_default_na=False,
-                        index_col=False,
-                    )
-                    if df.shape[1] >= 1 and not (df.shape[1] == 1 and ";" in str(df.columns[0])):
-                        return df
-                except Exception:
-                    continue
-        return pd.read_csv(io.BytesIO(conteudo), dtype=str, keep_default_na=False, index_col=False)
+            try:
+                texto = caminho.read_text(encoding=enc)
+                amostra = texto[:4096]
+                sep = ";" if amostra.count(";") > amostra.count(",") else ","
+                return list(csv.DictReader(texto.splitlines(), delimiter=sep))
+            except UnicodeDecodeError:
+                continue
+        raise ValueError("Nao foi possivel decodificar o arquivo CSV.")
 
-    if ext in EXTENSOES_EXCEL:
-        return pd.read_excel(
-            io.BytesIO(conteudo),
-            sheet_name=0,
-            engine=EXTENSOES_EXCEL[ext],
-            dtype=str,
-            keep_default_na=False,
-        )
+    if ext in {".xlsx", ".xlsm", ".xls"}:
+        import pandas as pd
 
-    raise ValueError(f"Formato não suportado: {arq.name}")
+        df = pd.read_excel(caminho, dtype=str, keep_default_na=False)
+        return df.to_dict(orient="records")
+
+    raise ValueError("Formato nao suportado. Use .csv, .xlsx ou .json.")
 
 
-def eh_planilha_tratada(df: pd.DataFrame, nome_arquivo: str) -> bool:
-    cols = set(df.columns)
-    cols_norm = {_normalizar_nome_coluna(c) for c in cols}
-    nome_lower = os.path.basename(nome_arquivo).lower()
-
-    if nome_lower.startswith("atualizado_"):
-        return True
-
-    if set(COLUNAS_OFICIAIS).issubset(cols):
-        return True
-
-    if ("endereco mac" in cols_norm) and ("rota de cadastro" in cols_norm):
-        return True
-
-    sinais_bruta = {"Operação", "Data", "Referência do Local", "Número de Série Anterior"}
-    if not (sinais_bruta & cols):
-        return True
-
-    return False
-
-
-def remover_duplicatas_padrao(df: pd.DataFrame) -> pd.DataFrame:
-    for col_dup in ["Número de Série Atual", "Plaqueta Atual"]:
-        if col_dup in df.columns:
-            vazios = df[df[col_dup].astype(str).str.strip() == ""]
-            preenchidos = (
-                df[df[col_dup].astype(str).str.strip() != ""]
-                .drop_duplicates(subset=[col_dup], keep="first")
-            )
-            df = pd.concat([preenchidos, vazios], ignore_index=True)
-    return df
+def montar_resumo_temporal(pontos):
+    alvos = ("entre_6h_24h", "mais_24h", "nunca_comunicou")
+    resumo = {}
+    for chave in alvos:
+        agrupado = defaultdict(lambda: defaultdict(list))
+        for item in pontos:
+            if item["status_key"] == chave:
+                agrupado[item["ano"]][item["dia_mes"]].append(
+                    {
+                        "uid": item["uid"],
+                        "id": item["id"],
+                        "serial": item["serial"],
+                        "nome": item["nome"],
+                        "mes": item["mes"],
+                        "ultima_transmissao_fmt": item["ultima_transmissao_fmt"],
+                    }
+                )
+        resumo[chave] = {
+            ano: dict(sorted(dias.items()))
+            for ano, dias in sorted(agrupado.items(), reverse=True)
+        }
+    return resumo
 
 
-def tratar_planilha(df: pd.DataFrame, nome_arquivo: str = "") -> pd.DataFrame:
-    df = limpar_dataframe(df)
-
-    if eh_planilha_tratada(df, nome_arquivo):
-        return limpar_colunas_numero_serie(remover_duplicatas_padrao(df))
-
-    if eh_planilha_basesg(nome_arquivo):
-        return ajustar_colunas_basesg(df)
-
-    if (
-        "Número de Série Atual" in df.columns
-        and "Data" in df.columns
-        and df["Número de Série Atual"].astype(str).str.contains(r"\d{2}:\d{2}:\d{2}", na=False).any()
-    ):
-        colunas_originais = list(df.columns)
-        idx_data = colunas_originais.index("Data")
-        novos_nomes = colunas_originais[:idx_data + 1] + ["Horário"] + colunas_originais[idx_data + 1:-1]
-        if len(novos_nomes) == len(df.columns):
-            df.columns = novos_nomes
-
-    mapa_colunas = {
-        "Referência": "Plaqueta Atual",
-        "Referência do Local": "Local da Instalação",
-        "Número de Série Anterior": "Número de Série Antigo",
+HTML_TEMPLATE = Template(
+    """<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Telegestao Manaus Luz - Google Maps</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0b111e;
+      color: #f8fafc;
     }
-    df = df.rename(columns=mapa_colunas)
+    header {
+      background: #131c31;
+      border-bottom: 1px solid #1e293b;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+    }
+    .ref-info {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .toolbar {
+      padding: 12px 20px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .filter-btn {
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .filter-btn.active {
+      border-color: #38bdf8;
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 1px solid #ffffff;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+      padding: 16px 20px;
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .map-card, .panel-card {
+      background: #131c31;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      overflow: hidden;
+    }
+    #map {
+      width: 100%;
+      height: 540px;
+    }
+    .legend {
+      padding: 10px 14px;
+      border-top: 1px solid #334155;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: #e2e8f0;
+    }
+    .panel-card {
+      padding: 14px;
+      max-height: 600px;
+      overflow-y: auto;
+    }
+    .group-block {
+      margin-bottom: 16px;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 10px;
+      background: #0f172a;
+    }
+    .group-block h2 {
+      margin: 0 0 8px 0;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .year-title {
+      font-weight: bold;
+      font-size: 13px;
+      margin: 8px 0 4px 0;
+      color: #38bdf8;
+    }
+    .day-row {
+      font-size: 12px;
+      margin: 4px 0 8px 10px;
+      color: #e2e8f0;
+    }
+    .point-link {
+      background: #1e293b;
+      color: #93c5fd;
+      border: 1px solid #3b82f6;
+      border-radius: 4px;
+      padding: 2px 6px;
+      margin: 2px 4px 2px 0;
+      cursor: pointer;
+      font-size: 12px;
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Telegestao | Manaus Luz — Mapa Google Maps</h1>
+    <div class="ref-info">Referencia: $reference_str</div>
+  </header>
 
-    if len(df.columns) >= 12:
-        if "Número de Série Antigo" in df.columns and (df["Número de Série Antigo"] == "").all():
-            df = df.drop(columns=["Número de Série Antigo"])
+  <div class="toolbar" id="filters"></div>
 
-    if len(df.columns) >= 13:
-        novas_colunas = COLUNAS_OFICIAIS + list(df.columns[13:])
-        df.columns = novas_colunas
-    else:
-        for col in COLUNAS_OFICIAIS:
-            if col not in df.columns:
-                df[col] = ""
-        extras = [c for c in df.columns if c not in COLUNAS_OFICIAIS]
-        df = df[COLUNAS_OFICIAIS + extras]
+  <div class="layout">
+    <div class="map-card">
+      <div id="map"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="panel-card" id="summaryPanel"></div>
+  </div>
 
-    return limpar_colunas_numero_serie(remover_duplicatas_padrao(df))
+  <script>
+    const STATUS_META = $status_meta_json;
+    const POINTS = $points_json;
+    const TEMPORAL_SUMMARY = $summary_json;
+    const META_BY_KEY = Object.fromEntries(STATUS_META.map((m) => [m.key, m]));
 
+    let map;
+    let infoWindow;
+    let activeFilter = "todos";
+    const markerByUid = {};
 
-if not st.session_state.logado:
-    _, col_l, _ = st.columns([1, 1.5, 1])
-    with col_l:
-        if os.path.exists("logo_grs.png"):
-            _, c_img, _ = st.columns([1.2, 1, 1.2])
-            c_img.image("logo_grs.png", use_container_width=True)
-        st.markdown(
-            f'<div class="login-card"><div class="login-title">💡 {TITULO}</div>'
-            f'<div class="login-sub">{SUBTITULO}</div></div>',
-            unsafe_allow_html=True,
-        )
+    function countByStatus() {
+      const counts = { todos: POINTS.length };
+      for (const m of STATUS_META) counts[m.key] = 0;
+      for (const p of POINTS) counts[p.status_key] = (counts[p.status_key] || 0) + 1;
+      return counts;
+    }
 
-        components.html("""
-            <script>
-            async function capturarIPs() {
-                let ipPub = "";
-                let ipLoc = "";
-                try {
-                    const res = await fetch("https://api.ipify.org?format=json");
-                    const data = await res.json();
-                    ipPub = data.ip || "";
-                } catch(e) {}
+    function renderFiltersAndLegend() {
+      const counts = countByStatus();
+      const filtersEl = document.getElementById("filters");
+      filtersEl.innerHTML = "";
 
-                try {
-                    const pc = new RTCPeerConnection({iceServers: []});
-                    pc.createDataChannel("");
-                    const offer = await pc.createOffer();
-                    await pc.setLocalDescription(offer);
-                    await new Promise(r => setTimeout(r, 600));
-                    const sdp = pc.localDescription.sdp || "";
-                    const match = sdp.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/);
-                    if (match && !match[1].startsWith("0.") && match[1] !== "127.0.0.1") ipLoc = match[1];
-                    pc.close();
-                } catch(e) {}
+      const allBtn = document.createElement("button");
+      allBtn.className = "filter-btn" + (activeFilter === "todos" ? " active" : "");
+      allBtn.textContent = "Todos (" + counts.todos + ")";
+      allBtn.onclick = () => applyFilter("todos");
+      filtersEl.appendChild(allBtn);
 
-                const url = new URL(window.parent.location.href);
-                if (ipPub && url.searchParams.get("ipp") !== ipPub) {
-                    url.searchParams.set("ipp", ipPub);
-                    if (ipLoc) url.searchParams.set("ipl", ipLoc);
-                    window.parent.history.replaceState({}, "", url);
-                }
+      for (const m of STATUS_META) {
+        const btn = document.createElement("button");
+        btn.className = "filter-btn" + (activeFilter === m.key ? " active" : "");
+        btn.innerHTML = '<span class="dot" style="background:' + m.color + '"></span>' +
+          m.label + " (" + counts[m.key] + ")";
+        btn.onclick = () => applyFilter(m.key);
+        filtersEl.appendChild(btn);
+      }
+
+      const legendEl = document.getElementById("legend");
+      legendEl.innerHTML = STATUS_META.map(
+        (m) => '<span><span class="dot" style="background:' + m.color + '"></span> ' +
+          m.label + ": <strong>" + counts[m.key] + "</strong></span>"
+      ).join("");
+    }
+
+    function openPointInfo(point) {
+      const marker = markerByUid[point.uid];
+      if (!marker || !map) return;
+      map.panTo(marker.getPosition());
+      map.setZoom(Math.max(map.getZoom(), 15));
+      infoWindow.setContent(
+        '<div style="color:#0f172a;font-size:13px;line-height:1.45;">' +
+          '<strong>Ponto: ' + point.id + '</strong><br/>' +
+          'Serial de cadastro: ' + point.serial + '<br/>' +
+          'Rota cadastro (REF): ' + (point.rota_cadastro_ref || 'N/A') + '<br/>' +
+          'Rota comunicacao (REF): ' + (point.rota_comunicacao_ref || 'N/A') + '<br/>' +
+          'Status: <span style="color:' + point.color + ';font-weight:bold;">' + point.status_label + '</span><br/>' +
+          'Data geracao: ' + point.ultima_transmissao_fmt + '<br/>' +
+          'Tempo sem comunicar: ' + point.tempo_sem_comunicar + '<br/>' +
+          'Coordenadas: ' + point.latitude.toFixed(6) + ', ' + point.longitude.toFixed(6) +
+        '</div>'
+      );
+      infoWindow.open(map, marker);
+    }
+
+    function applyFilter(filterKey) {
+      activeFilter = filterKey;
+      renderFiltersAndLegend();
+      if (!map) return;
+      const bounds = new google.maps.LatLngBounds();
+      let visibleCount = 0;
+      for (const p of POINTS) {
+        const marker = markerByUid[p.uid];
+        const show = filterKey === "todos" || p.status_key === filterKey;
+        marker.setVisible(show);
+        if (show) {
+          bounds.extend(marker.getPosition());
+          visibleCount += 1;
+        }
+      }
+      if (visibleCount > 0) {
+        map.fitBounds(bounds);
+      }
+    }
+
+    function renderTemporalSummary() {
+      const panel = document.getElementById("summaryPanel");
+      const order = ["entre_6h_24h", "mais_24h", "nunca_comunicou"];
+      panel.innerHTML = "";
+
+      for (const key of order) {
+        const meta = META_BY_KEY[key];
+        const block = document.createElement("div");
+        block.className = "group-block";
+
+        const title = document.createElement("h2");
+        title.innerHTML = '<span class="dot" style="background:' + meta.color + '"></span>' + meta.label;
+        block.appendChild(title);
+
+        const years = TEMPORAL_SUMMARY[key] || {};
+        const yearKeys = Object.keys(years);
+        if (yearKeys.length === 0) {
+          const empty = document.createElement("div");
+          empty.style.fontSize = "12px";
+          empty.textContent = "Nenhum ponto neste grupo.";
+          block.appendChild(empty);
+        } else {
+          for (const year of yearKeys) {
+            const yearDiv = document.createElement("div");
+            yearDiv.className = "year-title";
+            yearDiv.textContent = "Ano: " + year;
+            block.appendChild(yearDiv);
+
+            const days = years[year];
+            for (const day of Object.keys(days)) {
+              const items = days[day];
+              const dayDiv = document.createElement("div");
+              dayDiv.className = "day-row";
+              const label = document.createElement("div");
+              label.textContent = "Dia " + day + " (" + items.length + " ponto(s)):";
+              dayDiv.appendChild(label);
+
+              for (const entry of items) {
+                const fullPoint = POINTS.find((p) => p.uid === entry.uid);
+                const btn = document.createElement("button");
+                btn.className = "point-link";
+                btn.textContent = entry.id + " (" + entry.serial + ")";
+                btn.onclick = () => {
+                  if (fullPoint) openPointInfo(fullPoint);
+                };
+                dayDiv.appendChild(btn);
+              }
+              block.appendChild(dayDiv);
             }
-            capturarIPs();
-            </script>
-        """, height=0)
+          }
+        }
+        panel.appendChild(block);
+      }
+    }
 
-        with st.form("login"):
-            u = st.text_input("Usuário")
-            p = st.text_input("Senha", type="password")
-            if st.form_submit_button("Entrar", use_container_width=True):
-                if USUARIOS.get(u.strip()) == p:
-                    st.session_state.logado = True
-                    st.session_state.user = u.strip()
-                    ip_pub = st.query_params.get("ipp", "")
-                    ip_loc = st.query_params.get("ipl", "")
-                    registrar_acesso(u.strip(), ip_pub, ip_loc)
-                    st.rerun()
-                else:
-                    st.error("❌ Usuário ou senha incorretos.")
-else:
-    c1, c2 = st.columns([8, 1])
-    c1.markdown(
-        f'<div class="header-int">💡 {TITULO}</div>'
-        f'<span style="color:#94a3b8;font-size:13px;">Atualização e consulta de Plaquetas • Conectado: '
-        f'<b>{st.session_state.user}</b></span>',
-        unsafe_allow_html=True,
+    function initMap() {
+      map = new google.maps.Map(document.getElementById("map"), {
+        center: { lat: -3.046463, lng: -60.011661 },
+        zoom: 13,
+      });
+      infoWindow = new google.maps.InfoWindow();
+      const bounds = new google.maps.LatLngBounds();
+
+      for (const p of POINTS) {
+        const marker = new google.maps.Marker({
+          position: { lat: p.latitude, lng: p.longitude },
+          map,
+          title: p.id + " | Serial: " + p.serial + " (" + p.status_label + ")",
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 8,
+            fillColor: p.color,
+            fillOpacity: 0.96,
+            strokeColor: "#ffffff",
+            strokeWeight: 1.8,
+          },
+        });
+        marker.addListener("click", () => openPointInfo(p));
+        markerByUid[p.uid] = marker;
+        bounds.extend(marker.getPosition());
+      }
+
+      if (POINTS.length > 0) {
+        map.fitBounds(bounds);
+      }
+    }
+
+    renderFiltersAndLegend();
+    renderTemporalSummary();
+  </script>
+  <script async defer src="https://maps.googleapis.com/maps/api/js?key=$api_key&callback=initMap"></script>
+</body>
+</html>
+"""
+)
+
+
+def gerar_painel(
+    input_path=None,
+    output_html="painel_pontos_mapa.html",
+    api_key="SUA_CHAVE_API_GOOGLE_MAPS",
+    reference_str="28/12/2026 19:45",
+):
+    reference_dt = parse_data_hora(reference_str) or datetime.now(FUSO_MANAUS)
+    registros = carregar_registros(input_path)
+    classificados = []
+    for idx, reg in enumerate(registros):
+        item = classificar_registro(reg, idx, reference_dt)
+        if item is not None:
+            classificados.append(item)
+
+    resumo = montar_resumo_temporal(classificados)
+    html = HTML_TEMPLATE.substitute(
+        reference_str=reference_dt.strftime("%d/%m/%Y %H:%M (AMT)"),
+        status_meta_json=json.dumps(STATUS_META, ensure_ascii=False),
+        points_json=json.dumps(classificados, ensure_ascii=False),
+        summary_json=json.dumps(resumo, ensure_ascii=False),
+        api_key=api_key,
     )
-    if c2.button("Sair", use_container_width=True):
-        st.session_state.logado = False
-        st.rerun()
-    st.divider()
+    out_path = Path(output_html)
+    out_path.write_text(html, encoding="utf-8")
+    return out_path, classificados, resumo
 
-    with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=False):
-        arquivos = st.file_uploader(
-            "Envie qualquer planilha bruta ou já tratada (.csv, .xlsx, .xlsm, .xls, .xlsb ou .ods):",
-            type=EXTENSOES_ACEITAS,
-            accept_multiple_files=True,
-            key=f"up_{st.session_state.up_key}",
-        )
-        if arquivos:
-            salvos_agora = []
-            for arq in arquivos:
-                try:
-                    df_raw = ler_arquivo_flexivel(arq)
-                    nome = nome_base_planilha(arq.name)
-                    df_ok = tratar_planilha(df_raw, arq.name)
-                    df_ok.to_csv(os.path.join(PASTA, f"{nome}.csv"), index=False, encoding="utf-8-sig")
-                    salvar_excel_drive(df_ok, nome_arquivo=f"{nome}.xlsx", sheet_name="Atualizado")
-                    registrar_acao_planilha(
-                        st.session_state.get("user", ""),
-                        "Anexou Nova Planilha",
-                        f"{nome}.csv",
-                    )
-                    salvos_agora.append(f"{nome} ({df_ok.shape[0]} linhas e {df_ok.shape[1]} colunas)")
-                except Exception as e:
-                    st.error(f"Erro ao ler {arq.name}: {e}")
 
-            if salvos_agora:
-                st.success("Tudo certo! Salvo com sucesso: " + " | ".join(salvos_agora))
-                st.session_state.up_key += 1
-                st.rerun()
-
-    salvos = sorted(
-        [f for f in os.listdir(PASTA) if f.endswith(".csv") and not f.startswith("_")],
-        key=lambda x: os.path.getmtime(os.path.join(PASTA, x)),
-        reverse=True,
+def main():
+    parser = argparse.ArgumentParser(
+        description="Gera painel Google Maps para as colunas reais do Telegestao Manaus Luz."
     )
+    parser.add_argument("--input", help="Arquivo .csv, .xlsx ou .json exportado.", default=None)
+    parser.add_argument("--output", help="Arquivo HTML de saida.", default="painel_pontos_mapa.html")
+    parser.add_argument("--api-key", help="Chave da Google Maps JavaScript API.", default="SUA_CHAVE_API_GOOGLE_MAPS")
+    parser.add_argument(
+        "--referencia",
+        help="Data/hora de referencia em AMT (padrao: 28/12/2026 19:45).",
+        default="28/12/2026 19:45",
+    )
+    args = parser.parse_args()
 
-    if not salvos:
-        st.info("📂 Nenhuma planilha anexada ainda. Envie um arquivo acima.")
-    else:
-        total_planilhas = len(salvos)
-        total_geral_registros = sum(len(pd.read_csv(os.path.join(PASTA, f), dtype=str)) for f in salvos)
-        registros_atual = len(pd.read_csv(os.path.join(PASTA, salvos[0]), dtype=str))
+    out_path, classificados, _ = gerar_painel(
+        input_path=args.input,
+        output_html=args.output,
+        api_key=args.api_key,
+        reference_str=args.referencia,
+    )
+    print(f"Painel gerado em: {out_path} ({len(classificados)} pontos)")
 
-        col_m1, col_m2, col_m3 = st.columns(3)
-        with col_m1.container(border=True):
-            st.metric("📁 Planilhas Anexadas", total_planilhas)
-        with col_m2.container(border=True):
-            st.metric("📊 Total Geral de Registros", f"{total_geral_registros:,}".replace(",", "."))
-        with col_m3.container(border=True):
-            st.metric("📄 Última Planilha Salva", f"{f'{registros_atual:,}'.replace(',', '.')} registros")
 
-        cs, cb, cd = st.columns([3, 5, 1])
-        sel = cs.selectbox("📁 Planilha selecionada:", salvos, format_func=lambda x: x.replace(".csv", ""))
-        busca = cb.text_input(
-            "🔍 Pesquisar por Usuário, Número de Série, Plaqueta ou Concentrador:",
-            placeholder="Digite e aperte Enter...",
-        )
-        cd.write("")
-        cd.write("")
-
-        usuario_atual = st.session_state.get("user", "")
-        pode_excluir = usuario_atual in ADMINS
-
-        if pode_excluir:
-            if cd.button("🗑️ Excluir", use_container_width=True):
-                os.remove(os.path.join(PASTA, sel))
-                st.session_state.up_key += 1
-                st.rerun()
-
-        caminho_arquivo = os.path.join(PASTA, sel)
-        df_completo = limpar_colunas_numero_serie(
-            pd.read_csv(caminho_arquivo, dtype=str, keep_default_na=False).fillna("")
-        )
-        if eh_planilha_basesg(sel):
-            df_completo = ajustar_colunas_basesg(df_completo)
-
-        mask = pd.Series(True, index=df_completo.index)
-        if busca.strip():
-            t = busca.strip().lower()
-            mask = mask & df_completo.apply(
-                lambda r: r.astype(str).str.lower().str.contains(t, regex=False).any(),
-                axis=1,
-            )
-
-        filtros_ativos = []
-        with st.expander("🎛️ Filtros por Coluna do Quadro", expanded=False):
-            colunas_para_filtrar = st.multiselect(
-                "Escolha as colunas que deseja filtrar:",
-                options=list(df_completo.columns),
-                key=f"cols_filtro_{sel}",
-                placeholder="Selecione uma ou mais colunas...",
-            )
-            if colunas_para_filtrar:
-                grade_filtros = st.columns(min(3, len(colunas_para_filtrar)))
-                for idx_col, col_nome in enumerate(colunas_para_filtrar):
-                    slot = grade_filtros[idx_col % len(grade_filtros)]
-                    serie_col = df_completo[col_nome].fillna("").astype(str).str.strip()
-                    valores_unicos = sorted(serie_col.unique().tolist())
-                    rotulo_vazio = "(Vazio)"
-                    opcoes = [rotulo_vazio if v == "" else v for v in valores_unicos]
-
-                    if len(opcoes) <= 300:
-                        selecionados = slot.multiselect(
-                            f"Coluna: {col_nome}",
-                            options=opcoes,
-                            key=f"fval_{sel}_{col_nome}",
-                            placeholder="Todos os valores",
-                        )
-                        if selecionados:
-                            reais = {"" if s == rotulo_vazio else s for s in selecionados}
-                            mask = mask & serie_col.isin(reais)
-                            filtros_ativos.append(f"{col_nome}: {len(selecionados)}")
-                    else:
-                        termo_col = slot.text_input(
-                            f"Filtrar texto em {col_nome} ({fmt_br(len(opcoes))} valores):",
-                            key=f"ftxt_{sel}_{col_nome}",
-                            placeholder="Contém...",
-                        )
-                        if termo_col.strip():
-                            mask = mask & serie_col.str.lower().str.contains(termo_col.strip().lower(), regex=False)
-                            filtros_ativos.append(f"{col_nome} ~ '{termo_col.strip()}'")
-
-        df_show = limpar_colunas_numero_serie(df_completo[mask].copy())
-        tem_filtro = bool(busca.strip() or filtros_ativos)
-        sufixo_filtro = f" • Filtros ativos: {', '.join(filtros_ativos)}" if filtros_ativos else ""
-
-        st.caption(
-            f"📋 Exibindo **{fmt_br(len(df_show))}** de **{fmt_br(len(df_completo))}** registros "
-            f"({len(df_show.columns)} colunas){sufixo_filtro} • "
-            f"*Clique duplo para editar ou use o '+' no final da tabela para incluir:*"
-        )
-
-        altura_tabela = min(520, max(180, (len(df_show) + 2) * 38))
-        chave_editor = f"editor_{sel}_{busca}_{'|'.join(filtros_ativos)}"
-
-        df_editado = st.data_editor(
-            df_show,
-            num_rows="dynamic",
-            use_container_width=True,
-            height=altura_tabela,
-            hide_index=True,
-            key=chave_editor,
-            column_config={
-                "Numero de serie": st.column_config.TextColumn(width=130),
-                "Serial de cadastro": st.column_config.TextColumn(width=140),
-                "Usuário": st.column_config.TextColumn(width=95),
-                "Operação": st.column_config.TextColumn(width=70),
-                "Data": st.column_config.TextColumn(width=80),
-                "Horário": st.column_config.TextColumn(width=105),
-                "Número de Série Atual": st.column_config.TextColumn(width=115),
-                "Plaqueta Atual": st.column_config.TextColumn(width=75),
-                "Local da Instalação": st.column_config.TextColumn(width=75),
-                "Concentrador": st.column_config.TextColumn(width=110),
-                "Ativo": st.column_config.TextColumn(width=55),
-                "Modelo da Lâmpada": st.column_config.TextColumn(width=75),
-                "Observação": st.column_config.TextColumn(width=110),
-                "Plaqueta Antiga": st.column_config.TextColumn(width=75),
-                "Número de Série Antigo": st.column_config.TextColumn(width=115),
-            },
-        )
-        df_editado = limpar_colunas_numero_serie(df_editado)
-
-        if not pode_excluir and len(df_editado) < len(df_show):
-            st.error("🚫 Você não tem permissão para excluir linhas da planilha.")
-            st.stop()
-
-        col_espaco, col_baixar, col_salvar = st.columns([4, 2, 2])
-        with col_baixar:
-            buf = io.BytesIO()
-            with pd.ExcelWriter(buf, engine="openpyxl") as w:
-                df_editado.fillna("").to_excel(w, index=False, sheet_name="Atualizado")
-            st.download_button(
-                "📥 Baixar Excel (.xlsx)",
-                buf.getvalue(),
-                f"atualizado_{sel.replace('.csv', '')}.xlsx",
-                use_container_width=True,
-            )
-        with col_salvar:
-            if st.button("Salvar Edição", use_container_width=True, type="primary"):
-                _df_limpo = limpar_colunas_numero_serie(df_editado.fillna("").astype(str))
-                if tem_filtro:
-                    _df_final = pd.concat([df_completo[~mask].copy(), _df_limpo], ignore_index=True)
-                else:
-                    _df_final = _df_limpo
-                _df_final = limpar_colunas_numero_serie(_df_final)
-                _df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
-                _resumo = f"Planilha {sel} atualizada ({len(_df_final)} registros)"
-                registrar_acao_planilha(st.session_state.get("user", ""), _resumo, sel)
-                _base = nome_base_planilha(sel)
-                if eh_planilha_basesg(_base):
-                    with st.spinner(f"Enviando {_base}.xlsx para o Google Drive..."):
-                        salvar_excel_drive(
-                            ajustar_colunas_basesg(_df_final),
-                            nome_arquivo=f"{_base}.xlsx",
-                            sheet_name="Atualizado",
-                        )
-                    st.toast(f"{_base}.xlsx salva no Google Drive!")
-                else:
-                    salvar_excel_drive(_df_final, nome_arquivo=f"{_base}.xlsx", sheet_name="Atualizado")
-                st.toast("Alterações salvas com sucesso!")
-                st.rerun()
-
-        df_planilha_inteira = (
-            limpar_colunas_numero_serie(pd.concat([df_completo[~mask].copy(), df_editado], ignore_index=True))
-            if tem_filtro
-            else df_editado
-        )
-        indicadores = calcular_indicadores_planilha(df_planilha_inteira)
-
-        st.divider()
-        nome_exibicao = sel.replace(".csv", "")
-        st.subheader(f"📊 Gráfico em Pizza e Indicadores da Planilha Completa ({fmt_br(indicadores['total'])} registros)")
-
-        ci1, ci2, ci3, ci4 = st.columns(4)
-        with ci1.container(border=True):
-            st.metric("🚫 Nunca transmitiu", fmt_br(indicadores["nunca_transmitiu"]))
-        with ci2.container(border=True):
-            st.metric("⚠️ Sem equipamentos", fmt_br(indicadores["sem_equipamentos"]))
-        with ci3.container(border=True):
-            st.metric("🕒 Última transmissão", indicadores["ultima_transmissao"])
-        with ci4.container(border=True):
-            st.metric(
-                "📈 Último mês (30 dias)",
-                fmt_pct(indicadores["pct_ultimo_mes"]),
-                f"{fmt_br(indicadores['qtd_ultimo_mes'])} reg.",
-            )
-
-        if indicadores["transmissoes_anteriores"]:
-            st.caption(
-                "**Datas e horários das transmissões anteriores:** "
-                + " • ".join(indicadores["transmissoes_anteriores"])
-            )
-        else:
-            st.caption("**Datas e horários das transmissões anteriores:** Sem transmissões anteriores")
-
-        cols_ano = st.columns(len(ANOS_INDICADOR))
-        for col_card, ano in zip(cols_ano, ANOS_INDICADOR):
-            dados_ano = indicadores["por_ano"][ano]
-            with col_card.container(border=True):
-                st.metric(
-                    f"📅 Ano {ano}",
-                    f"{fmt_br(dados_ano['qtd'])} reg.",
-                    fmt_pct(dados_ano["pct"]),
-                )
-                st.caption(
-                    f"Última: **{dados_ano['ultima']}**\n\n"
-                    f"Primeira: **{dados_ano['primeira']}**"
-                )
-
-        fig_indicadores = gerar_grafico_indicadores(df_planilha_inteira, nome_exibicao)
-        st.pyplot(fig_indicadores, use_container_width=True)
-        pdf_bytes = figura_para_pdf(fig_indicadores)
-        plt.close(fig_indicadores)
-
-        _, col_pdf = st.columns([6, 2])
-        with col_pdf:
-            st.download_button(
-                "📄 Baixar Gráfico em PDF",
-                data=pdf_bytes,
-                file_name=f"indicadores_{nome_exibicao}.pdf",
-                mime="application/pdf",
-                use_container_width=True,
-            )
-
-        with st.expander(
-            f"📆 Detalhamento diário do último mês ({indicadores['periodo_ultimo_mes']})",
-            expanded=True,
-        ):
-            if not indicadores["df_ultimo_mes"].empty:
-                st.dataframe(indicadores["df_ultimo_mes"], use_container_width=True, hide_index=True)
-            else:
-                st.info("Nenhuma transmissão encontrada no período do último mês.")
-
-        st.divider()
-        st.subheader("🗺️ Mapa de Pontos Geolocalizados")
-        pontos_mapa = extrair_pontos_mapa(df_planilha_inteira)
-        if pontos_mapa.empty:
-            st.info("Esta planilha não possui colunas válidas de Latitude e Longitude para exibir no mapa.")
-        else:
-            cm_busca, cm_status = st.columns([5, 3])
-            pesquisa_mapa = cm_busca.text_input(
-                "🔎 Pesquisar no mapa (Referência, Serial, Rota, Data ou Coordenada):",
-                placeholder="Ex.: 292465, 2608568934917, Rede 95...",
-                key=f"busca_mapa_{sel}",
-            )
-            filtro_status = cm_status.selectbox(
-                "Filtrar status no mapa:",
-                ["Todos", "Com transmissão", "Nunca transmitiu", "Sem equipamentos"],
-                key=f"status_mapa_{sel}",
-            )
-
-            pontos_filtrados = pontos_mapa.copy()
-            if filtro_status != "Todos":
-                pontos_filtrados = pontos_filtrados[pontos_filtrados["status"] == filtro_status]
-            if pesquisa_mapa.strip():
-                termo = pesquisa_mapa.strip().lower()
-                mask_mapa = (
-                    pontos_filtrados["referencia"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["serial"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["rota"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["ultima_data"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["lat"].astype(str).str.contains(termo, regex=False)
-                    | pontos_filtrados["lon"].astype(str).str.contains(termo, regex=False)
-                )
-                pontos_filtrados = pontos_filtrados[mask_mapa]
-
-            st.caption(
-                f"Exibindo **{fmt_br(len(pontos_filtrados))}** ponto(s) geolocalizado(s) • "
-                f"🟢 Com transmissão • 🔴 Nunca transmitiu • 🟡 Sem equipamentos"
-            )
-            if pontos_filtrados.empty:
-                st.warning("Nenhum ponto encontrado no mapa para o filtro informado.")
-            else:
-                st.map(
-                    pontos_filtrados,
-                    latitude="lat",
-                    longitude="lon",
-                    color="cor",
-                    size=18,
-                    use_container_width=True,
-                )
-                if pesquisa_mapa.strip():
-                    st.dataframe(
-                        pontos_filtrados[["referencia", "serial", "status", "ultima_data", "rota", "lat", "lon"]]
-                        .rename(
-                            columns={
-                                "referencia": "Referência",
-                                "serial": "Serial",
-                                "status": "Status",
-                                "ultima_data": "Data",
-                                "rota": "Rota",
-                                "lat": "Latitude",
-                                "lon": "Longitude",
-                            }
-                        )
-                        .head(200),
-                        use_container_width=True,
-                        hide_index=True,
-                    )
-
-    if st.session_state.get("user") == "admin":
-        st.divider()
-        with st.expander("🔒 Área Restrita", expanded=False):
-            senha_mestra = st.secrets.get("seguranca", {}).get("senha_logs", "")
-            chave_digitada = st.text_input("Digite a chave de acesso:", type="password", key="chave_secreta_logs")
-
-            if chave_digitada and senha_mestra and chave_digitada == senha_mestra:
-                if os.path.exists(ARQUIVO_LOGS):
-                    df_logs_view = pd.read_csv(ARQUIVO_LOGS, dtype=str)
-                    if "IP" in df_logs_view.columns:
-                        df_logs_view = df_logs_view.drop(columns=["IP"])
-                    st.dataframe(df_logs_view, use_container_width=True, hide_index=True)
-                    if st.button("🗑️ Limpar Histórico de Acessos", key="btn_limpar_logs"):
-                        os.remove(ARQUIVO_LOGS)
-                        st.toast("Histórico de acessos limpo!", icon="🗑️")
-                        st.rerun()
-                st.divider()
-                st.subheader("📝 Histórico de Edições e Inserções")
-                if os.path.exists(ARQUIVO_LOGS_ACOES):
-                    df_acoes_view = pd.read_csv(ARQUIVO_LOGS_ACOES, dtype=str)
-                    st.dataframe(df_acoes_view, use_container_width=True, hide_index=True)
-                    if st.button("🗑️ Limpar Histórico de Edições", key="btn_limpar_acoes"):
-                        os.remove(ARQUIVO_LOGS_ACOES)
-                        st.rerun()
-                else:
-                    st.info("Nenhuma edição ou inserção registrada ainda.")
-            elif chave_digitada:
-                st.error("Chave incorreta.")
+if __name__ == "__main__":
+    main()
