@@ -1,9 +1,13 @@
-import streamlit as st
-import pandas as pd
 import io
 import os
+import re
+import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+import matplotlib.pyplot as plt
+import pandas as pd
+import streamlit as st
 import streamlit.components.v1 as components
 from gdrive_storage import ler_excel_drive, salvar_excel_drive, sincronizar_drive_para_local
 
@@ -14,10 +18,11 @@ PASTA = "planilhas_salvas"
 if "drive_sincronizado" not in st.session_state:
     sincronizar_drive_para_local(PASTA)
     st.session_state["drive_sincronizado"] = True
-    def fmt_br(valor) -> str:
-        return f"{int(valor):,}".replace(",", ".")
 
-import unicodedata
+
+def fmt_br(valor) -> str:
+    return f"{int(valor):,}".replace(",", ".")
+
 
 COLUNAS_BASESG = [
     "Referencia",
@@ -38,7 +43,23 @@ COLUNAS_OFICIAIS = [
     "Modelo da Lâmpada", "Observação", "Plaqueta Antiga", "Número de Série Antigo",
 ]
 
-EXTENSOES_ACEITAS = ["csv", "xlsx", "xls"]
+EXTENSOES_EXCEL = {
+    ".xlsx": "openpyxl",
+    ".xlsm": "openpyxl",
+    ".xls": "xlrd",
+    ".xlsb": "pyxlsb",
+    ".ods": "odf",
+}
+EXTENSOES_ACEITAS = ["csv", "xlsx", "xlsm", "xls", "xlsb", "ods"]
+
+CHAVES_NUMERO_SERIE = {
+    "numero de serie",
+    "numero de serie atual",
+    "numero de serie antigo",
+    "numero serial",
+    "n de serie",
+    "num serie",
+}
 
 
 def eh_planilha_basesg(nome_arquivo: str) -> bool:
@@ -49,6 +70,23 @@ def _normalizar_nome_coluna(nome: str) -> str:
     texto = unicodedata.normalize("NFKD", str(nome).strip())
     texto = "".join(ch for ch in texto if not unicodedata.combining(ch))
     return " ".join(texto.lower().split())
+
+
+def limpar_numero_serie_valor(valor) -> str:
+    if pd.isna(valor):
+        return ""
+    texto = str(valor).strip()
+    if not texto or texto.lower() in {"nan", "none", "null", "<na>"}:
+        return ""
+    return re.sub(r"[.,]0+$", "", texto)
+
+
+def limpar_colunas_numero_serie(df: pd.DataFrame) -> pd.DataFrame:
+    df_out = df.copy()
+    for col in df_out.columns:
+        if _normalizar_nome_coluna(col) in CHAVES_NUMERO_SERIE:
+            df_out[col] = df_out[col].apply(limpar_numero_serie_valor)
+    return df_out
 
 
 def _separar_data_horario_amt(serie: pd.Series) -> tuple[pd.Series, pd.Series]:
@@ -94,7 +132,7 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
         "referencia": ["referencia", "plaqueta atual"],
         "latitude": ["latitude", "lat"],
         "longitude": ["longitude", "long", "lon"],
-        "numero de serie": ["numero de serie", "numero de serie atual"],
+        "numero de serie": ["numero de serie", "numero de serie atual", "numero serial"],
         "endereco mac": ["endereco mac", "mac"],
         "tipo de equipamento": ["tipo de equipamento"],
         "rota de cadastro": ["rota de cadastro"],
@@ -124,6 +162,8 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
                 serie = serie.where(serie != "", data_sep)
             elif chave == "horario":
                 serie = serie.where(serie != "", hora_sep)
+            elif chave == "numero de serie":
+                serie = serie.apply(limpar_numero_serie_valor)
             resultado[col_alvo] = serie
             usadas.add(col_encontrada)
         elif chave == "latitude":
@@ -141,8 +181,7 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
         if c not in usadas:
             resultado[c] = df_out[c]
 
-    return resultado
-
+    return limpar_colunas_numero_serie(resultado)
 
 
 def nome_base_planilha(nome_arquivo: str) -> str:
@@ -236,6 +275,79 @@ def descrever_alteracoes(df_antes, df_depois):
     if not detalhes:
         return "Salvou sem alterações de conteúdo"
     return " | ".join(detalhes[:5]) + (" ..." if len(detalhes) > 5 else "")
+
+
+def _escolher_colunas_indicador(df: pd.DataFrame) -> list[str]:
+    mapa_norm = {_normalizar_nome_coluna(c): c for c in df.columns}
+    prioridade_1 = ["usuario"]
+    prioridade_2 = ["tipo de equipamento", "operacao", "modelo da lampada", "rota de cadastro", "concentrador"]
+
+    escolhidas = []
+    for chave in prioridade_1 + prioridade_2:
+        col = mapa_norm.get(chave)
+        if col and col not in escolhidas:
+            escolhidas.append(col)
+        if len(escolhidas) == 2:
+            break
+
+    if len(escolhidas) < 2:
+        for col in df.columns:
+            chave = _normalizar_nome_coluna(col)
+            if (
+                col not in escolhidas
+                and chave not in CHAVES_NUMERO_SERIE
+                and chave not in {"latitude", "longitude", "endereco mac"}
+            ):
+                escolhidas.append(col)
+            if len(escolhidas) == 2:
+                break
+
+    return escolhidas
+
+
+def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
+    colunas = _escolher_colunas_indicador(df)
+    n_paineis = max(1, len(colunas))
+    fig, axes = plt.subplots(1, n_paineis, figsize=(11.5, 4.4), dpi=150)
+    if n_paineis == 1:
+        axes = [axes]
+
+    fig.patch.set_facecolor("#0b111e")
+    cores = ["#2563eb", "#10b981"]
+
+    for idx, ax in enumerate(axes):
+        ax.set_facecolor("#131c31")
+        ax.tick_params(colors="#e2e8f0", labelsize=9)
+        for spine in ax.spines.values():
+            spine.set_color("#334155")
+
+        if idx < len(colunas) and not df.empty:
+            col = colunas[idx]
+            serie = df[col].fillna("").astype(str).str.strip().replace("", "Não informado")
+            contagem = serie.value_counts().head(8)[::-1]
+            barras = ax.barh(contagem.index, contagem.values, color=cores[idx % len(cores)])
+            labels_fmt = [fmt_br(v) for v in contagem.values]
+            ax.bar_label(barras, labels=labels_fmt, padding=5, color="#f8fafc", fontsize=8.5)
+            ax.set_title(f"Registros por {col} (Top 8)", color="#f8fafc", fontsize=11, fontweight="bold", pad=10)
+            ax.margins(x=0.18)
+        else:
+            ax.set_title("Sem dados para exibir", color="#f8fafc", fontsize=11, pad=10)
+
+    fig.suptitle(
+        f"Indicadores — {nome_planilha} ({fmt_br(len(df))} registros)",
+        color="#ffffff",
+        fontsize=12.5,
+        fontweight="bold",
+    )
+    fig.tight_layout(rect=[0, 0, 1, 0.93])
+    return fig
+
+
+def figura_para_pdf(fig) -> bytes:
+    buffer = io.BytesIO()
+    fig.savefig(buffer, format="pdf", bbox_inches="tight", facecolor=fig.get_facecolor())
+    buffer.seek(0)
+    return buffer.getvalue()
 
 
 st.set_page_config(page_title="Telegestão - Manaus Luz", page_icon="💡", layout="wide")
@@ -341,14 +453,14 @@ def limpar_dataframe(df: pd.DataFrame) -> pd.DataFrame:
             .replace({"nan": "", "None": "", "NaN": "", "<NA>": ""})
         )
     df = df.loc[:, ~(df.columns.str.startswith("Unnamed") & (df == "").all())]
-    return df
+    return limpar_colunas_numero_serie(df)
 
 
 def ler_arquivo_flexivel(arq) -> pd.DataFrame:
-    nome = arq.name.lower()
+    ext = os.path.splitext(arq.name)[1].lower()
     conteudo = arq.getvalue()
 
-    if nome.endswith(".csv"):
+    if ext == ".csv":
         for enc in ("utf-8-sig", "utf-8", "latin1", "cp1252"):
             for sep in (None, ";", ",", "\t"):
                 try:
@@ -358,26 +470,30 @@ def ler_arquivo_flexivel(arq) -> pd.DataFrame:
                         sep=sep,
                         engine="python" if sep is None else "c",
                         dtype=str,
+                        keep_default_na=False,
                         index_col=False,
                     )
                     if df.shape[1] >= 1 and not (df.shape[1] == 1 and ";" in str(df.columns[0])):
                         return df
                 except Exception:
                     continue
-        return pd.read_csv(io.BytesIO(conteudo), dtype=str, index_col=False)
+        return pd.read_csv(io.BytesIO(conteudo), dtype=str, keep_default_na=False, index_col=False)
 
-    if nome.endswith(".xlsx"):
-        return pd.read_excel(io.BytesIO(conteudo), engine="openpyxl", dtype=str)
-
-    if nome.endswith(".xls"):
-        return pd.read_excel(io.BytesIO(conteudo), engine="xlrd", dtype=str)
+    if ext in EXTENSOES_EXCEL:
+        return pd.read_excel(
+            io.BytesIO(conteudo),
+            sheet_name=0,
+            engine=EXTENSOES_EXCEL[ext],
+            dtype=str,
+            keep_default_na=False,
+        )
 
     raise ValueError(f"Formato não suportado: {arq.name}")
 
 
 def eh_planilha_tratada(df: pd.DataFrame, nome_arquivo: str) -> bool:
     cols = set(df.columns)
-    cols_lower = {c.lower() for c in cols}
+    cols_norm = {_normalizar_nome_coluna(c) for c in cols}
     nome_lower = os.path.basename(nome_arquivo).lower()
 
     if nome_lower.startswith("atualizado_"):
@@ -386,7 +502,7 @@ def eh_planilha_tratada(df: pd.DataFrame, nome_arquivo: str) -> bool:
     if set(COLUNAS_OFICIAIS).issubset(cols):
         return True
 
-    if ({"endereco mac", "endereço mac"} & cols_lower) and ("rota de cadastro" in cols_lower):
+    if ("endereco mac" in cols_norm) and ("rota de cadastro" in cols_norm):
         return True
 
     sinais_bruta = {"Operação", "Data", "Referência do Local", "Número de Série Anterior"}
@@ -412,11 +528,10 @@ def tratar_planilha(df: pd.DataFrame, nome_arquivo: str = "") -> pd.DataFrame:
     df = limpar_dataframe(df)
 
     if eh_planilha_tratada(df, nome_arquivo):
-        return remover_duplicatas_padrao(df)
+        return limpar_colunas_numero_serie(remover_duplicatas_padrao(df))
 
     if eh_planilha_basesg(nome_arquivo):
         return ajustar_colunas_basesg(df)
-
 
     if (
         "Número de Série Atual" in df.columns
@@ -450,7 +565,7 @@ def tratar_planilha(df: pd.DataFrame, nome_arquivo: str = "") -> pd.DataFrame:
         extras = [c for c in df.columns if c not in COLUNAS_OFICIAIS]
         df = df[COLUNAS_OFICIAIS + extras]
 
-    return remover_duplicatas_padrao(df)
+    return limpar_colunas_numero_serie(remover_duplicatas_padrao(df))
 
 
 if not st.session_state.logado:
@@ -527,7 +642,7 @@ else:
 
     with st.expander("➕ Anexar Nova Planilha na Ferramenta", expanded=False):
         arquivos = st.file_uploader(
-            "Envie qualquer planilha bruta ou já tratada (.csv, .xlsx ou .xls):",
+            "Envie qualquer planilha bruta ou já tratada (.csv, .xlsx, .xlsm, .xls, .xlsb ou .ods):",
             type=EXTENSOES_ACEITAS,
             accept_multiple_files=True,
             key=f"up_{st.session_state.up_key}",
@@ -576,7 +691,6 @@ else:
         with col_m3.container(border=True):
             st.metric("📄 Última Planilha Salva", f"{f'{registros_atual:,}'.replace(',', '.')} registros")
 
-    
         cs, cb, cd = st.columns([3, 5, 1])
         sel = cs.selectbox("📁 Planilha selecionada:", salvos, format_func=lambda x: x.replace(".csv", ""))
         busca = cb.text_input(
@@ -596,7 +710,9 @@ else:
                 st.rerun()
 
         caminho_arquivo = os.path.join(PASTA, sel)
-        df_completo = pd.read_csv(caminho_arquivo, dtype=str).fillna("")
+        df_completo = limpar_colunas_numero_serie(
+            pd.read_csv(caminho_arquivo, dtype=str, keep_default_na=False).fillna("")
+        )
 
         if busca.strip():
             t = busca.strip().lower()
@@ -607,6 +723,8 @@ else:
 
         if eh_planilha_basesg(sel):
             df_show = ajustar_colunas_basesg(df_show)
+        else:
+            df_show = limpar_colunas_numero_serie(df_show)
 
         st.caption(
             f"📋 Exibindo **{len(df_show)}** registros ({len(df_show.columns)} colunas) • "
@@ -623,6 +741,7 @@ else:
             hide_index=True,
             key=f"editor_{sel}_{busca}",
             column_config={
+                "Numero de serie": st.column_config.TextColumn(width=130),
                 "Usuário": st.column_config.TextColumn(width=95),
                 "Operação": st.column_config.TextColumn(width=70),
                 "Data": st.column_config.TextColumn(width=80),
@@ -638,6 +757,7 @@ else:
                 "Número de Série Antigo": st.column_config.TextColumn(width=115),
             },
         )
+        df_editado = limpar_colunas_numero_serie(df_editado)
 
         if not pode_excluir and len(df_editado) < len(df_show):
             st.error("🚫 Você não tem permissão para excluir linhas da planilha.")
@@ -656,11 +776,12 @@ else:
             )
         with col_salvar:
             if st.button("Salvar Edição", use_container_width=True, type="primary"):
-                _df_limpo = df_editado.fillna("").astype(str)
+                _df_limpo = limpar_colunas_numero_serie(df_editado.fillna("").astype(str))
                 if busca.strip():
                     _df_final = pd.concat([df_completo[~mask].copy(), _df_limpo], ignore_index=True)
                 else:
                     _df_final = _df_limpo
+                _df_final = limpar_colunas_numero_serie(_df_final)
                 _df_final.to_csv(caminho_arquivo, index=False, encoding="utf-8-sig")
                 _resumo = f"Planilha {sel} atualizada ({len(_df_final)} registros)"
                 registrar_acao_planilha(st.session_state.get("user", ""), _resumo, sel)
@@ -677,6 +798,24 @@ else:
                     salvar_excel_drive(_df_final, nome_arquivo=f"{_base}.xlsx", sheet_name="Atualizado")
                 st.toast("Alterações salvas com sucesso!")
                 st.rerun()
+
+        st.divider()
+        nome_exibicao = sel.replace(".csv", "")
+        st.subheader("📊 Gráfico de Indicadores")
+        fig_indicadores = gerar_grafico_indicadores(df_editado, nome_exibicao)
+        st.pyplot(fig_indicadores, use_container_width=True)
+        pdf_bytes = figura_para_pdf(fig_indicadores)
+        plt.close(fig_indicadores)
+
+        _, col_pdf = st.columns([6, 2])
+        with col_pdf:
+            st.download_button(
+                "📄 Baixar Gráfico em PDF",
+                data=pdf_bytes,
+                file_name=f"indicadores_{nome_exibicao}.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+            )
 
     if st.session_state.get("user") == "admin":
         st.divider()
