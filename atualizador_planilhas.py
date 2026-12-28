@@ -15,17 +15,79 @@ if "drive_sincronizado" not in st.session_state:
     sincronizar_drive_para_local(PASTA)
     st.session_state["drive_sincronizado"] = True
 
+import unicodedata
+
 COLUNAS_BASESG = [
-    "Referência",
+    "Referencia",
     "Lat",
     "Long",
-    "Numero de Série",
+    "Numero de serie",
     "Endereco Mac",
-    "Tipo de Equipamento",
+    "Tipo de equipamento",
     "Rota de Cadastro",
-    "Usuário",
-    "Data de Instalação",
+    "Usuario",
+    "Data de Instalacao",
 ]
+
+COLUNAS_OFICIAIS = [
+    "Usuário", "Operação", "Data", "Horário", "Número de Série Atual",
+    "Plaqueta Atual", "Local da Instalação", "Concentrador", "Ativo",
+    "Modelo da Lâmpada", "Observação", "Plaqueta Antiga", "Número de Série Antigo",
+]
+
+EXTENSOES_ACEITAS = ["csv", "xlsx", "xls"]
+
+
+def eh_planilha_basesg(nome_arquivo: str) -> bool:
+    return os.path.basename(nome_arquivo).lower().startswith("basesg")
+
+
+def _normalizar_nome_coluna(nome: str) -> str:
+    texto = unicodedata.normalize("NFKD", str(nome).strip())
+    texto = "".join(ch for ch in texto if not unicodedata.combining(ch))
+    return " ".join(texto.lower().split())
+
+
+def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
+    df_out = df.copy()
+    df_out.columns = [str(c).strip() for c in df_out.columns]
+
+    mapa_norm = {_normalizar_nome_coluna(c): c for c in df_out.columns}
+
+    aliases = {
+        "referencia": ["referencia", "plaqueta atual"],
+        "lat": ["lat", "latitude"],
+        "long": ["long", "lon", "longitude"],
+        "numero de serie": ["numero de serie", "numero de serie atual"],
+        "endereco mac": ["endereco mac", "mac"],
+        "tipo de equipamento": ["tipo de equipamento"],
+        "rota de cadastro": ["rota de cadastro"],
+        "usuario": ["usuario"],
+        "data de instalacao": ["data de instalacao"],
+    }
+
+    resultado = pd.DataFrame(index=df_out.index)
+    usadas = set()
+
+    for col_alvo in COLUNAS_BASESG:
+        chave = _normalizar_nome_coluna(col_alvo)
+        col_encontrada = None
+        for candidato in aliases.get(chave, [chave]):
+            if candidato in mapa_norm:
+                col_encontrada = mapa_norm[candidato]
+                break
+        if col_encontrada is not None:
+            resultado[col_alvo] = df_out[col_encontrada]
+            usadas.add(col_encontrada)
+        else:
+            resultado[col_alvo] = ""
+
+    for c in df_out.columns:
+        if c not in usadas:
+            resultado[c] = df_out[c]
+
+    return resultado
+
 
 COLUNAS_OFICIAIS = [
     "Usuário", "Operação", "Data", "Horário", "Número de Série Atual",
