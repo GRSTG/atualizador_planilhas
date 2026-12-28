@@ -24,6 +24,10 @@ def fmt_br(valor) -> str:
     return f"{int(valor):,}".replace(",", ".")
 
 
+def fmt_pct(valor: float) -> str:
+    return f"{valor:.2f}%".replace(".", ",")
+
+
 COLUNAS_BASESG = [
     "Referencia",
     "Latitude",
@@ -328,6 +332,73 @@ def _formatar_data_hora(valor_dt) -> str:
     return ts.strftime("%d/%m/%Y %H:%M:%S")
 
 
+def _converter_coordenada(serie: pd.Series, limite: float) -> pd.Series:
+    limpa = (
+        serie.fillna("")
+        .astype(str)
+        .str.strip()
+        .str.replace(",", ".", regex=False)
+    )
+    num = pd.to_numeric(limpa, errors="coerce")
+    return num.where((num.abs() <= limite) & (num != 0))
+
+
+def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
+    col_lat = _encontrar_coluna(df, ["latitude", "lat"])
+    col_lon = _encontrar_coluna(df, ["longitude", "long", "lon", "lng"])
+    if col_lat is None or col_lon is None:
+        return pd.DataFrame(columns=["lat", "lon", "status", "cor", "referencia", "serial", "ultima_data", "rota"])
+
+    lat = _converter_coordenada(df[col_lat], 90.0)
+    lon = _converter_coordenada(df[col_lon], 180.0)
+    validos = lat.notna() & lon.notna()
+    if not validos.any():
+        return pd.DataFrame(columns=["lat", "lon", "status", "cor", "referencia", "serial", "ultima_data", "rota"])
+
+    col_serial = _encontrar_coluna(
+        df,
+        ["serial de cadastro", "numero de serie", "numero de serie atual", "numero serial", "serial"],
+    )
+    col_ref = _encontrar_coluna(df, ["referencia", "plaqueta atual", "local da instalacao"])
+    col_rota = _encontrar_coluna(df, ["rota de cadastro (ref)", "rota de cadastro (ns)", "rota de cadastro", "concentrador"])
+
+    dt_transm, texto_transm = _extrair_datetimes_transmissao(df)
+    seriais = (
+        df[col_serial].apply(limpar_numero_serie_valor)
+        if col_serial is not None
+        else pd.Series("", index=df.index)
+    )
+    texto_norm = texto_transm.str.lower().str.strip()
+
+    sem_equip = seriais == ""
+    nunca_transm = (~sem_equip) & (
+        texto_norm.str.contains("nunca transmit", na=False)
+        | (dt_transm.isna() & (texto_norm == ""))
+    )
+
+    status = pd.Series("Com transmissão", index=df.index)
+    status = status.mask(nunca_transm, "Nunca transmitiu")
+    status = status.mask(sem_equip, "Sem equipamentos")
+
+    mapa_cores = {
+        "Com transmissão": "#10b981",
+        "Nunca transmitiu": "#ef4444",
+        "Sem equipamentos": "#f59e0b",
+    }
+
+    pontos = pd.DataFrame({
+        "lat": lat[validos].astype(float),
+        "lon": lon[validos].astype(float),
+        "status": status[validos],
+        "cor": status[validos].map(mapa_cores),
+        "referencia": df.loc[validos, col_ref].astype(str) if col_ref else "",
+        "serial": seriais[validos],
+        "ultima_data": texto_transm[validos],
+        "rota": df.loc[validos, col_rota].astype(str) if col_rota else "",
+    })
+    return pontos.reset_index(drop=True)
+
+
 def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
     total = len(df)
     col_serial = _encontrar_coluna(
@@ -351,17 +422,54 @@ def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
     ultima_dt = dt_validas.iloc[0] if not dt_validas.empty else pd.NaT
 
     unicas_desc = dt_validas.drop_duplicates()
-    anteriores_dt = unicas_desc.iloc[1:6].tolist()
+    anteriores_dt = unicas_desc.iloc[1:7].tolist()
 
     por_ano = {}
     for ano in ANOS_INDICADOR:
         serie_ano = dt_validas[dt_validas.dt.year == ano]
+        qtd_ano = int(len(serie_ano))
+        pct_ano = (qtd_ano / total * 100.0) if total > 0 else 0.0
         por_ano[ano] = {
-            "qtd": int(len(serie_ano)),
+            "qtd": qtd_ano,
+            "pct": pct_ano,
             "ultima": _formatar_data_hora(serie_ano.iloc[0]) if not serie_ano.empty else "Sem registro",
             "primeira": _formatar_data_hora(serie_ano.iloc[-1]) if not serie_ano.empty else "Sem registro",
-            "amostras": [_formatar_data_hora(v) for v in serie_ano.drop_duplicates().head(3).tolist()],
         }
+
+    if not pd.isna(ultima_dt):
+        ref_ts = pd.Timestamp(ultima_dt)
+        inicio_janela = ref_ts - pd.Timedelta(days=30)
+        dt_ultimo_mes = dt_validas[(dt_validas >= inicio_janela) & (dt_validas <= ref_ts)]
+        qtd_ultimo_mes = int(len(dt_ultimo_mes))
+        pct_ultimo_mes = (qtd_ultimo_mes / total * 100.0) if total > 0 else 0.0
+        periodo_ultimo_mes = f"{inicio_janela.strftime('%d/%m/%Y')} a {ref_ts.strftime('%d/%m/%Y')}"
+
+        agrupado_dias = (
+            dt_ultimo_mes.dt.floor("D")
+            .value_counts()
+            .sort_index(ascending=False)
+        )
+        detalhes_dias = []
+        for dia_ts, qtd_dia in agrupado_dias.items():
+            registros_dia = dt_ultimo_mes[dt_ultimo_mes.dt.floor("D") == dia_ts]
+            pct_dia_total = (int(qtd_dia) / total * 100.0) if total > 0 else 0.0
+            pct_dia_mes = (int(qtd_dia) / qtd_ultimo_mes * 100.0) if qtd_ultimo_mes > 0 else 0.0
+            detalhes_dias.append({
+                "Data": dia_ts.strftime("%d/%m/%Y"),
+                "Transmissões": fmt_br(int(qtd_dia)),
+                "% sobre a Planilha": fmt_pct(pct_dia_total),
+                "% no Último Mês": fmt_pct(pct_dia_mes),
+                "Primeiro Horário": registros_dia.min().strftime("%H:%M:%S"),
+                "Último Horário": registros_dia.max().strftime("%H:%M:%S"),
+            })
+        df_ultimo_mes = pd.DataFrame(detalhes_dias)
+    else:
+        qtd_ultimo_mes = 0
+        pct_ultimo_mes = 0.0
+        periodo_ultimo_mes = "Sem transmissões registradas"
+        df_ultimo_mes = pd.DataFrame(
+            columns=["Data", "Transmissões", "% sobre a Planilha", "% no Último Mês", "Primeiro Horário", "Último Horário"]
+        )
 
     return {
         "total": int(total),
@@ -371,51 +479,113 @@ def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
         "ultima_transmissao": _formatar_data_hora(ultima_dt),
         "transmissoes_anteriores": [_formatar_data_hora(v) for v in anteriores_dt],
         "por_ano": por_ano,
+        "qtd_ultimo_mes": qtd_ultimo_mes,
+        "pct_ultimo_mes": pct_ultimo_mes,
+        "periodo_ultimo_mes": periodo_ultimo_mes,
+        "df_ultimo_mes": df_ultimo_mes,
     }
 
 
 def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
     ind = calcular_indicadores_planilha(df)
 
-    fig, (ax_status, ax_anos) = plt.subplots(
-        1, 2, figsize=(13, 5.6), dpi=150, gridspec_kw={"width_ratios": [1.05, 1.25]}
-    )
+    fig, (ax_status, ax_anos) = plt.subplots(1, 2, figsize=(13.2, 6.2), dpi=160)
     fig.patch.set_facecolor("#0b111e")
 
-    for ax in (ax_status, ax_anos):
-        ax.set_facecolor("#131c31")
-        ax.tick_params(colors="#e2e8f0", labelsize=9)
-        for spine in ax.spines.values():
-            spine.set_color("#334155")
+    valores_status = [ind["transmitindo"], ind["nunca_transmitiu"], ind["sem_equipamentos"]]
+    labels_status = ["Com transmissão", "Nunca transmitiu", "Sem equipamentos"]
+    cores_status = ["#10b981", "#ef4444", "#f59e0b"]
 
-    labels_status = ["Sem equipamentos", "Nunca transmitiu", "Com transmissão"]
-    valores_status = [ind["sem_equipamentos"], ind["nunca_transmitiu"], ind["transmitindo"]]
-    cores_status = ["#f59e0b", "#ef4444", "#10b981"]
-    barras_s = ax_status.barh(labels_status, valores_status, color=cores_status)
-    ax_status.bar_label(
-        barras_s,
-        labels=[fmt_br(v) for v in valores_status],
-        padding=5,
-        color="#f8fafc",
-        fontsize=9,
-        fontweight="bold",
-    )
-    ax_status.set_title("Status Geral da Planilha", color="#f8fafc", fontsize=11, fontweight="bold", pad=10)
-    ax_status.margins(x=0.22)
+    pares_s = [(l, v, c) for l, v, c in zip(labels_status, valores_status, cores_status) if v > 0]
+    ax_status.set_facecolor("#0b111e")
+    if pares_s:
+        ls, vs, cs = zip(*pares_s)
+        total_s = sum(vs)
+        wedges_s, _ = ax_status.pie(
+            vs,
+            colors=cs,
+            startangle=135,
+            counterclock=False,
+            wedgeprops={"width": 0.42, "edgecolor": "#0b111e", "linewidth": 2.5},
+        )
+        ax_status.text(
+            0,
+            0.05,
+            fmt_br(total_s),
+            ha="center",
+            va="center",
+            color="#ffffff",
+            fontsize=15,
+            fontweight="bold",
+        )
+        ax_status.text(
+            0,
+            -0.16,
+            "pontos totais",
+            ha="center",
+            va="center",
+            color="#94a3b8",
+            fontsize=8.5,
+        )
+        leg_s = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_s * 100)})" for l, v in zip(ls, vs)]
+        ax_status.legend(
+            wedges_s,
+            leg_s,
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.02),
+            frameon=False,
+            labelcolor="#e2e8f0",
+            fontsize=9,
+        )
+    ax_status.set_title("Status Geral da Planilha", color="#f8fafc", fontsize=11.5, fontweight="bold", pad=12)
 
-    labels_anos = [str(a) for a in ANOS_INDICADOR]
-    valores_anos = [ind["por_ano"][a]["qtd"] for a in ANOS_INDICADOR]
-    barras_a = ax_anos.bar(labels_anos, valores_anos, color="#2563eb", width=0.58)
-    ax_anos.bar_label(
-        barras_a,
-        labels=[fmt_br(v) for v in valores_anos],
-        padding=4,
-        color="#f8fafc",
-        fontsize=9,
-        fontweight="bold",
-    )
-    ax_anos.set_title("Transmissões por Ano (2023 a 2026)", color="#f8fafc", fontsize=11, fontweight="bold", pad=10)
-    ax_anos.margins(y=0.2)
+    cores_anos = ["#38bdf8", "#818cf8", "#a855f7", "#2563eb"]
+    pares_a = [
+        (str(a), ind["por_ano"][a]["qtd"], c)
+        for a, c in zip(ANOS_INDICADOR, cores_anos)
+        if ind["por_ano"][a]["qtd"] > 0
+    ]
+    ax_anos.set_facecolor("#0b111e")
+    if pares_a:
+        la, va, ca = zip(*pares_a)
+        total_a = sum(va)
+        wedges_a, _ = ax_anos.pie(
+            va,
+            colors=ca,
+            startangle=135,
+            counterclock=False,
+            wedgeprops={"width": 0.42, "edgecolor": "#0b111e", "linewidth": 2.5},
+        )
+        ax_anos.text(
+            0,
+            0.06,
+            fmt_pct(ind["pct_ultimo_mes"]),
+            ha="center",
+            va="center",
+            color="#38bdf8",
+            fontsize=14,
+            fontweight="bold",
+        )
+        ax_anos.text(
+            0,
+            -0.16,
+            "no último mês",
+            ha="center",
+            va="center",
+            color="#94a3b8",
+            fontsize=8.5,
+        )
+        leg_a = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_a * 100)})" for l, v in zip(la, va)]
+        ax_anos.legend(
+            wedges_a,
+            leg_a,
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.02),
+            frameon=False,
+            labelcolor="#e2e8f0",
+            fontsize=9,
+        )
+    ax_anos.set_title("Transmissões por Ano (2023 a 2026)", color="#f8fafc", fontsize=11.5, fontweight="bold", pad=12)
 
     anteriores_txt = (
         " | ".join(ind["transmissoes_anteriores"][:4])
@@ -436,21 +606,25 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
     )
     fig.text(
         0.5,
-        0.075,
-        f"Última transmissão: {ind['ultima_transmissao']}   |   Anteriores: {anteriores_txt}",
+        0.065,
+        (
+            f"Último mês ({ind['periodo_ultimo_mes']}): {fmt_br(ind['qtd_ultimo_mes'])} "
+            f"({fmt_pct(ind['pct_ultimo_mes'])})   |   Última transmissão: {ind['ultima_transmissao']}"
+        ),
         ha="center",
-        color="#cbd5e1",
+        color="#38bdf8",
         fontsize=8.5,
+        fontweight="bold",
     )
     fig.text(
         0.5,
-        0.025,
-        resumo_anos_txt,
+        0.022,
+        f"Anteriores: {anteriores_txt}   |   {resumo_anos_txt}",
         ha="center",
         color="#94a3b8",
-        fontsize=8,
+        fontsize=7.6,
     )
-    fig.tight_layout(rect=[0, 0.12, 1, 0.92])
+    fig.tight_layout(rect=[0, 0.10, 1, 0.92])
     return fig
 
 
@@ -920,15 +1094,21 @@ else:
 
         st.divider()
         nome_exibicao = sel.replace(".csv", "")
-        st.subheader(f"📊 Gráfico e Indicadores da Planilha Completa ({fmt_br(indicadores['total'])} registros)")
+        st.subheader(f"📊 Gráfico em Pizza e Indicadores da Planilha Completa ({fmt_br(indicadores['total'])} registros)")
 
-        ci1, ci2, ci3 = st.columns(3)
+        ci1, ci2, ci3, ci4 = st.columns(4)
         with ci1.container(border=True):
             st.metric("🚫 Nunca transmitiu", fmt_br(indicadores["nunca_transmitiu"]))
         with ci2.container(border=True):
             st.metric("⚠️ Sem equipamentos", fmt_br(indicadores["sem_equipamentos"]))
         with ci3.container(border=True):
             st.metric("🕒 Última transmissão", indicadores["ultima_transmissao"])
+        with ci4.container(border=True):
+            st.metric(
+                "📈 Último mês (30 dias)",
+                fmt_pct(indicadores["pct_ultimo_mes"]),
+                f"{fmt_br(indicadores['qtd_ultimo_mes'])} reg.",
+            )
 
         if indicadores["transmissoes_anteriores"]:
             st.caption(
@@ -942,7 +1122,11 @@ else:
         for col_card, ano in zip(cols_ano, ANOS_INDICADOR):
             dados_ano = indicadores["por_ano"][ano]
             with col_card.container(border=True):
-                st.metric(f"📅 Ano {ano}", f"{fmt_br(dados_ano['qtd'])} reg.")
+                st.metric(
+                    f"📅 Ano {ano}",
+                    f"{fmt_br(dados_ano['qtd'])} reg.",
+                    fmt_pct(dados_ano["pct"]),
+                )
                 st.caption(
                     f"Última: **{dados_ano['ultima']}**\n\n"
                     f"Primeira: **{dados_ano['primeira']}**"
@@ -962,6 +1146,82 @@ else:
                 mime="application/pdf",
                 use_container_width=True,
             )
+
+        with st.expander(
+            f"📆 Detalhamento diário do último mês ({indicadores['periodo_ultimo_mes']})",
+            expanded=True,
+        ):
+            if not indicadores["df_ultimo_mes"].empty:
+                st.dataframe(indicadores["df_ultimo_mes"], use_container_width=True, hide_index=True)
+            else:
+                st.info("Nenhuma transmissão encontrada no período do último mês.")
+
+        st.divider()
+        st.subheader("🗺️ Mapa de Pontos Geolocalizados")
+        pontos_mapa = extrair_pontos_mapa(df_planilha_inteira)
+        if pontos_mapa.empty:
+            st.info("Esta planilha não possui colunas válidas de Latitude e Longitude para exibir no mapa.")
+        else:
+            cm_busca, cm_status = st.columns([5, 3])
+            pesquisa_mapa = cm_busca.text_input(
+                "🔎 Pesquisar no mapa (Referência, Serial, Rota, Data ou Coordenada):",
+                placeholder="Ex.: 292465, 2608568934917, Rede 95...",
+                key=f"busca_mapa_{sel}",
+            )
+            filtro_status = cm_status.selectbox(
+                "Filtrar status no mapa:",
+                ["Todos", "Com transmissão", "Nunca transmitiu", "Sem equipamentos"],
+                key=f"status_mapa_{sel}",
+            )
+
+            pontos_filtrados = pontos_mapa.copy()
+            if filtro_status != "Todos":
+                pontos_filtrados = pontos_filtrados[pontos_filtrados["status"] == filtro_status]
+            if pesquisa_mapa.strip():
+                termo = pesquisa_mapa.strip().lower()
+                mask_mapa = (
+                    pontos_filtrados["referencia"].str.lower().str.contains(termo, regex=False)
+                    | pontos_filtrados["serial"].str.lower().str.contains(termo, regex=False)
+                    | pontos_filtrados["rota"].str.lower().str.contains(termo, regex=False)
+                    | pontos_filtrados["ultima_data"].str.lower().str.contains(termo, regex=False)
+                    | pontos_filtrados["lat"].astype(str).str.contains(termo, regex=False)
+                    | pontos_filtrados["lon"].astype(str).str.contains(termo, regex=False)
+                )
+                pontos_filtrados = pontos_filtrados[mask_mapa]
+
+            st.caption(
+                f"Exibindo **{fmt_br(len(pontos_filtrados))}** ponto(s) geolocalizado(s) • "
+                f"🟢 Com transmissão • 🔴 Nunca transmitiu • 🟡 Sem equipamentos"
+            )
+            if pontos_filtrados.empty:
+                st.warning("Nenhum ponto encontrado no mapa para o filtro informado.")
+            else:
+                st.map(
+                    pontos_filtrados,
+                    latitude="lat",
+                    longitude="lon",
+                    color="cor",
+                    size=18,
+                    use_container_width=True,
+                )
+                if pesquisa_mapa.strip():
+                    st.dataframe(
+                        pontos_filtrados[["referencia", "serial", "status", "ultima_data", "rota", "lat", "lon"]]
+                        .rename(
+                            columns={
+                                "referencia": "Referência",
+                                "serial": "Serial",
+                                "status": "Status",
+                                "ultima_data": "Data",
+                                "rota": "Rota",
+                                "lat": "Latitude",
+                                "lon": "Longitude",
+                            }
+                        )
+                        .head(200),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
 
     if st.session_state.get("user") == "admin":
         st.divider()
