@@ -318,11 +318,12 @@ def remover_duplicatas_padrao(df: pd.DataFrame) -> pd.DataFrame:
 def tratar_planilha(df: pd.DataFrame, nome_arquivo: str = "") -> pd.DataFrame:
     df = limpar_dataframe(df)
 
+    if eh_planilha_tratada(df, nome_arquivo):
+        return remover_duplicatas_padrao(df)
+
     if eh_planilha_basesg(nome_arquivo):
         return ajustar_colunas_basesg(df)
 
-    if eh_planilha_tratada(df, nome_arquivo):
-        return remover_duplicatas_padrao(df)
 
     if (
         "Número de Série Atual" in df.columns
