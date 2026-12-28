@@ -65,7 +65,13 @@ def ler_excel_drive(
         _, done = downloader.next_chunk()
 
     buffer.seek(0)
-    return pd.read_excel(buffer, sheet_name=sheet_name, engine="openpyxl")
+    return pd.read_excel(
+        buffer,
+        sheet_name=sheet_name,
+        engine="openpyxl",
+        dtype=str,
+        keep_default_na=False,
+    )
 
 
 def salvar_excel_drive(
@@ -82,7 +88,7 @@ def salvar_excel_drive(
         df.to_excel(writer, index=False, sheet_name=sheet_name)
     buffer.seek(0)
 
-    media = MediaIoBaseUpload(buffer, mimetype=XLSX_MIME, resumable=False)
+    media = MediaIoBaseUpload(buffer, mimetype=XLSX_MIME, resumable=True)
     file_id = _buscar_id_arquivo(service, nome_arquivo, pasta)
 
     if file_id:
@@ -106,20 +112,28 @@ def sincronizar_drive_para_local(pasta_local: str, folder_id: str | None = None)
     pasta = folder_id or st.secrets["gdrive_folder_id"]
 
     query = f"'{pasta}' in parents and trashed = false"
-    res = (
-        service.files()
-        .list(
-            q=query,
-            fields="files(id, name)",
-            pageSize=100,
-            supportsAllDrives=True,
-            includeItemsFromAllDrives=True,
+    arquivos = []
+    page_token = None
+    while True:
+        res = (
+            service.files()
+            .list(
+                q=query,
+                fields="nextPageToken, files(id, name)",
+                pageSize=100,
+                pageToken=page_token,
+                supportsAllDrives=True,
+                includeItemsFromAllDrives=True,
+            )
+            .execute()
         )
-        .execute()
-    )
+        arquivos.extend(res.get("files", []))
+        page_token = res.get("nextPageToken")
+        if not page_token:
+            break
 
     baixados = 0
-    for arq in res.get("files", []):
+    for arq in arquivos:
         nome = arq["name"]
         if not nome.lower().endswith(".xlsx"):
             continue
@@ -134,8 +148,11 @@ def sincronizar_drive_para_local(pasta_local: str, folder_id: str | None = None)
         while not done:
             _, done = downloader.next_chunk()
         buf.seek(0)
-        pd.read_excel(buf, engine="openpyxl").to_csv(
-            destino_csv, index=False, encoding="utf-8-sig"
-        )
+        pd.read_excel(
+            buf,
+            engine="openpyxl",
+            dtype=str,
+            keep_default_na=False,
+        ).to_csv(destino_csv, index=False, encoding="utf-8-sig")
         baixados += 1
     return baixados
