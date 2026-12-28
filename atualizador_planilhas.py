@@ -26,7 +26,8 @@ COLUNAS_BASESG = [
     "Tipo de equipamento",
     "Rota de Cadastro",
     "Usuario",
-    "Data de Instalacao",
+    "Data",
+    "Horário",
 ]
 
 COLUNAS_OFICIAIS = [
@@ -46,6 +47,19 @@ def _normalizar_nome_coluna(nome: str) -> str:
     texto = unicodedata.normalize("NFKD", str(nome).strip())
     texto = "".join(ch for ch in texto if not unicodedata.combining(ch))
     return " ".join(texto.lower().split())
+
+
+def _separar_data_horario_amt(serie: pd.Series) -> tuple[pd.Series, pd.Series]:
+    texto = serie.fillna("").astype(str).str.strip()
+    dt = pd.to_datetime(texto, errors="coerce", utc=True)
+    dt_manaus = dt.dt.tz_convert(ZoneInfo("America/Manaus"))
+
+    datas = dt_manaus.dt.strftime("%d/%m/%Y").fillna("")
+    horarios = dt_manaus.dt.strftime("%H:%M:%S (AMT)").fillna("")
+
+    falhou = dt.isna() & (texto != "")
+    datas = datas.where(~falhou, texto)
+    return datas, horarios
 
 
 def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
@@ -68,6 +82,12 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
         lat_sep = coords[0].fillna("").str.replace(",", ".", regex=False)
         lon_sep = coords[1].fillna("").str.replace(",", ".", regex=False)
 
+    data_sep = pd.Series("", index=df_out.index)
+    hora_sep = pd.Series("", index=df_out.index)
+    col_dt_inst = mapa_norm.get("data de instalacao")
+    if col_dt_inst is not None:
+        data_sep, hora_sep = _separar_data_horario_amt(df_out[col_dt_inst])
+
     aliases = {
         "referencia": ["referencia", "plaqueta atual"],
         "latitude": ["latitude", "lat"],
@@ -77,11 +97,12 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
         "tipo de equipamento": ["tipo de equipamento"],
         "rota de cadastro": ["rota de cadastro"],
         "usuario": ["usuario"],
-        "data de instalacao": ["data de instalacao"],
+        "data": ["data"],
+        "horario": ["horario"],
     }
 
     resultado = pd.DataFrame(index=df_out.index)
-    usadas = {col_geo} if col_geo is not None else set()
+    usadas = {c for c in (col_geo, col_dt_inst) if c is not None}
 
     for col_alvo in COLUNAS_BASESG:
         chave = _normalizar_nome_coluna(col_alvo)
@@ -97,12 +118,20 @@ def ajustar_colunas_basesg(df: pd.DataFrame) -> pd.DataFrame:
                 serie = serie.where(serie != "", lat_sep)
             elif chave == "longitude":
                 serie = serie.where(serie != "", lon_sep)
+            elif chave == "data":
+                serie = serie.where(serie != "", data_sep)
+            elif chave == "horario":
+                serie = serie.where(serie != "", hora_sep)
             resultado[col_alvo] = serie
             usadas.add(col_encontrada)
         elif chave == "latitude":
             resultado[col_alvo] = lat_sep
         elif chave == "longitude":
             resultado[col_alvo] = lon_sep
+        elif chave == "data":
+            resultado[col_alvo] = data_sep
+        elif chave == "horario":
+            resultado[col_alvo] = hora_sep
         else:
             resultado[col_alvo] = ""
 
