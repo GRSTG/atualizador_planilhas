@@ -405,6 +405,17 @@ def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
     status, dt_transm, _ = classificar_status_linhas(df)
     dt_ref = dt_transm.fillna(_extrair_datas_cadastro(df))
 
+    dt_validas = dt_transm[(status != STATUS_SEM_EQUIP) & (status != STATUS_NUNCA)].dropna()
+    ref_planilha = dt_validas.max() if not dt_validas.empty else pd.Timestamp.now(tz=ZoneInfo("America/Manaus")).tz_localize(None)
+    horas = (ref_planilha - dt_transm).dt.total_seconds() / 3600.0
+    mais_48h = (
+        (status != STATUS_SEM_EQUIP)
+        & (status != STATUS_NUNCA)
+        & dt_transm.notna()
+        & (horas > 48.0)
+    )
+    com_ate_48h = (status == STATUS_COMUNICANDO) & (~mais_48h)
+
     col_ref = _encontrar_coluna(df, ["referencia", "plaqueta atual", "local da instalacao"])
     refs = df[col_ref].fillna("").astype(str).str.strip() if col_ref else pd.Series("", index=df.index)
 
@@ -419,6 +430,8 @@ def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
     base = pd.DataFrame({
         "chave_data": dt_ref.dt.strftime("%Y-%m-%d").fillna("Sem data"),
         "status": status,
+        "com_ate_48h": com_ate_48h,
+        "mais_48h": mais_48h,
         "ref": refs,
     })
 
@@ -427,9 +440,10 @@ def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
         refs_validas = [r for r in grupo["ref"].tolist() if r]
         linhas_agrup.append({
             "chave_data": chave_data,
-            "Comunicando 48h": int((grupo["status"] == STATUS_COMUNICANDO).sum()),
+            "Comunicando 48h": int(grupo["com_ate_48h"].sum()),
             "Pararam 6h": int((grupo["status"] == STATUS_SEM_6H).sum()),
             "Pararam 24h": int((grupo["status"] == STATUS_SEM_24H).sum()),
+            "Mais de 48h": int(grupo["mais_48h"].sum()),
             "Nunca comunicou": int((grupo["status"] == STATUS_NUNCA).sum()),
             "Sem equipamentos": int((grupo["status"] == STATUS_SEM_EQUIP).sum()),
             "Total do dia": int(len(grupo)),
@@ -442,6 +456,7 @@ def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
         "Comunicando 48h",
         "Pararam 6h",
         "Pararam 24h",
+        "Mais de 48h",
         "Nunca comunicou",
         "Sem equipamentos",
         "Total do dia",
@@ -456,6 +471,7 @@ def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
         sem_data["Mês"] = "Sem data"
         sem_data["Dia/Mês"] = "Sem data"
         completo = pd.concat([completo, sem_data[completo.columns]], ignore_index=True)
+
     return completo.drop(columns=["chave_data"])
     
 def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
@@ -676,14 +692,14 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str = "") -> s
         "for(let i=0;i<PONTOS.length;i+=passo){bounds.push([PONTOS[i][0],PONTOS[i][1]]);}",
         "if(bounds.length>0){map.fitBounds(bounds);}",
         "const marcadores = [];",
-        "function raioAtual(){const z=map.getZoom();return z>=15?8.5:(z>=13?6.5:4.8);}",
-        "const r0 = raioAtual();",
+        "function raioAtual(parado){const z=map.getZoom();if(!parado){return z>=15?2.8:(z>=13?1.8:1.1);}return z>=15?8.5:(z>=13?6.5:4.8);}",
         "for(let i=0;i<PONTOS.length;i++){const p=PONTOS[i];const parado=p[2]!=='#16a34a';",
         "const destino=camadasPorCor[p[2]]||camadaAzul;",
-        "const m=L.circleMarker([p[0],p[1]],{renderer:renderer,radius:r0,fillColor:p[2],fillOpacity:1,stroke:parado,color:'#ffffff',weight:1.2}).addTo(destino);",
+        "const m=L.circleMarker([p[0],p[1]],{renderer:renderer,radius:raioAtual(parado),fillColor:p[2],fillOpacity:1,stroke:parado,color:'#ffffff',weight:1.2}).addTo(destino);",
         "m.on('click',()=>abrirPopupPonto(p));",
-        "marcadores.push(m);}",
-        "map.on('zoomend',()=>{const nr=raioAtual();for(let i=0;i<marcadores.length;i++){marcadores[i].setRadius(nr);}});",
+        "marcadores.push([m,parado]);}",
+        "map.on('zoomend',()=>{for(let i=0;i<marcadores.length;i++){marcadores[i][0].setRadius(raioAtual(marcadores[i][1]));}});",
+
         "const ControleBusca = L.Control.extend({options:{position:'topleft'},onAdd:function(){",
         "const wrap=L.DomUtil.create('div');",
         "const box=L.DomUtil.create('div','busca-poste',wrap);",
