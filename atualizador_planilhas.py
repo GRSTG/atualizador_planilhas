@@ -558,63 +558,50 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
     return "".join(linhas)
 
 
-            filtro_status = cm_status.selectbox(
-                "Filtrar status no mapa:",
-                [
-                    "Todos",
-                    STATUS_COMUNICANDO,
-                    STATUS_SEM_6H,
-                    STATUS_SEM_24H,
-                    STATUS_NUNCA,
-                    STATUS_SEM_EQUIP,
-                ],
-                key=f"status_mapa_{sel}",
-            )
+def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
+    ind = calcular_indicadores_planilha(df)
+    fig, (ax_status, ax_anos) = plt.subplots(1, 2, figsize=(13.2, 6.6), dpi=160)
+    fig.patch.set_facecolor("#0b111e")
 
-            pontos_filtrados = pontos_mapa.copy()
-            if filtro_status != "Todos":
-                pontos_filtrados = pontos_filtrados[pontos_filtrados["status"] == filtro_status]
-            if pesquisa_mapa.strip():
-                termo = pesquisa_mapa.strip().lower()
-                mask_mapa = (
-                    pontos_filtrados["referencia"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["serial"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["rota"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["ultima_data"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["ano"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["dia_mes"].str.lower().str.contains(termo, regex=False)
-                    | pontos_filtrados["lat"].astype(str).str.contains(termo, regex=False)
-                    | pontos_filtrados["lon"].astype(str).str.contains(termo, regex=False)
-                )
-                pontos_filtrados = pontos_filtrados[mask_mapa]
+    valores_status = [ind["comunicando"], ind["sem_6h"], ind["sem_24h"], ind["nunca_transmitiu"], ind["sem_equipamentos"]]
+    labels_status = ["Comunicando (<=6h)", "6h sem comunicar", "Mais de 24h sem comunicar", "Nunca comunicou", "Sem equipamentos"]
+    cores_status = [
+        MAPA_CORES_STATUS[STATUS_COMUNICANDO],
+        MAPA_CORES_STATUS[STATUS_SEM_6H],
+        MAPA_CORES_STATUS[STATUS_SEM_24H],
+        MAPA_CORES_STATUS[STATUS_NUNCA],
+        MAPA_CORES_STATUS[STATUS_SEM_EQUIP],
+    ]
+    pares_s = [(l, v, c) for l, v, c in zip(labels_status, valores_status, cores_status) if v > 0]
+    ax_status.set_facecolor("#0b111e")
+    if pares_s:
+        ls, vs, cs = zip(*pares_s)
+        total_s = sum(vs)
+        wedges_s, _ = ax_status.pie(vs, colors=cs, startangle=135, counterclock=False, wedgeprops={"width": 0.42, "linewidth": 2.2})
+        for w, c in zip(wedges_s, cs):
+            w.set_edgecolor("#94a3b8" if c == "#111827" else "#0b111e")
+        ax_status.text(0, 0.05, fmt_br(total_s), ha="center", va="center", color="#ffffff", fontsize=15, fontweight="bold")
+        ax_status.text(0, -0.16, "pontos totais", ha="center", va="center", color="#94a3b8", fontsize=8.5)
+        leg_s = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_s * 100)})" for l, v in zip(ls, vs)]
+        ax_status.legend(wedges_s, leg_s, loc="upper center", bbox_to_anchor=(0.5, -0.02), frameon=False, labelcolor="#e2e8f0", fontsize=8.6)
+    ax_status.set_title("Status Geral da Planilha (5 Faixas)", color="#f8fafc", fontsize=11.5, fontweight="bold", pad=12)
 
-            st.caption(
-                f"Exibindo **{fmt_br(len(pontos_filtrados))}** ponto(s) geolocalizado(s) • "
-                f"🟢 Comunicando (<=6h) • 🔵 6h sem comunicar • 🟣 >24h sem comunicar • "
-                f"🔴 Nunca comunicou • ⚫ Sem equipamentos"
-            )
-            with st.expander("📅 Detalhamento por ano e dia do mês (6h, >24h e Nunca comunicou)", expanded=False):
-                st.dataframe(indicadores["df_paradas_ano_dia"], use_container_width=True, hide_index=True)
+    cores_anos = ["#38bdf8", "#818cf8", "#a855f7", "#2563eb"]
+    pares_a = [(str(a), ind["por_ano"][a]["qtd"], c) for a, c in zip(ANOS_INDICADOR, cores_anos) if ind["por_ano"][a]["qtd"] > 0]
+    ax_anos.set_facecolor("#0b111e")
+    if pares_a:
+        la, va, ca = zip(*pares_a)
+        total_a = sum(va)
+        wedges_a, _ = ax_anos.pie(va, colors=ca, startangle=135, counterclock=False, wedgeprops={"width": 0.42, "edgecolor": "#0b111e", "linewidth": 2.5})
+        ax_anos.text(0, 0.06, fmt_pct(ind["pct_ultimo_mes"]), ha="center", va="center", color="#38bdf8", fontsize=14, fontweight="bold")
+        ax_anos.text(0, -0.16, "no último mês", ha="center", va="center", color="#94a3b8", fontsize=8.5)
+        leg_a = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_a * 100)})" for l, v in zip(la, va)]
+        ax_anos.legend(wedges_a, leg_a, loc="upper center", bbox_to_anchor=(0.5, -0.02), frameon=False, labelcolor="#e2e8f0", fontsize=9)
+    ax_anos.set_title("Transmissões por Ano (2023 a 2026)", color="#f8fafc", fontsize=11.5, fontweight="bold", pad=12)
 
-            if pontos_filtrados.empty:
-                st.warning("Nenhum ponto encontrado no mapa para o filtro informado.")
-            else:
-                gmaps_key = st.secrets.get("google_maps", {}).get("api_key", "")
-                if gmaps_key:
-                    components.html(
-                        renderizar_google_maps_html(pontos_filtrados, gmaps_key),
-                        height=460,
-                    )
-                else:
-                    st.map(
-                        pontos_filtrados,
-                        latitude="lat",
-                        longitude="lon",
-                        color="cor",
-                        size=18,
-                        use_container_width=True,
-                    )
-
+    fig.suptitle(f"Indicador Completo — {nome_planilha} ({fmt_br(ind['total'])} registros)", color="#ffffff", fontsize=13, fontweight="bold", y=0.97)
+    fig.tight_layout(rect=[0, 0.08, 1, 0.92])
+    return fig
 
 
 def figura_para_pdf(fig) -> bytes:
