@@ -1509,7 +1509,104 @@ else:
                 f"🔴 Nunca comunicou • ⚫ Sem equipamentos"
             )
             with st.expander(
-                "📅 Detalhamento por ano e dia do mês (Comunicando <=48h,<=6h sem comunicar,>=24h sem comunicar,Nunca comunicou e Sem equipamentos)",
+                "📅             with st.expander(
+                "📅 Detalhamento completo por ano (2023 a 2026) e todos os dias do mês",
+                expanded=False,
+            ):
+                df_det = indicadores["df_paradas_ano_dia"].copy()
+                cd1, cd2 = st.columns(2)
+                ano_det = cd1.selectbox(
+                    "Ano do detalhamento:",
+                    ["Todos", "2026", "2025", "2024", "2023", "Sem data"],
+                    key=f"det_ano_{sel}",
+                )
+                meses_det = ["Todos"] + [f"{m:02d}" for m in range(1, 13)]
+                mes_det = cd2.selectbox(
+                    "Mês (01 a 12):",
+                    meses_det,
+                    key=f"det_mes_{sel}",
+                )
+                if ano_det != "Todos":
+                    df_det = df_det[df_det["Ano"] == ano_det]
+
+                cols_soma = [
+                    "Comunicando 48h",
+                    "Pararam 6h",
+                    "Pararam 24h",
+                    "Mais de 48h",
+                    "Nunca comunicou",
+                    "Sem equipamentos",
+                    "Total do dia",
+                ]
+
+                anos_resumo = (
+                    ["2026", "2025", "2024", "2023"]
+                    if ano_det == "Todos"
+                    else ([ano_det] if ano_det in {"2026", "2025", "2024", "2023"} else [])
+                )
+                if anos_resumo:
+                    grade_meses = pd.DataFrame([
+                        {"Ano": a, "Mês": f"{m:02d}/{a}", "ordem_mes": m}
+                        for a in anos_resumo
+                        for m in range(1, 13)
+                    ])
+                    agrup_mes = (
+                        df_det[df_det["Ano"].isin(anos_resumo)]
+                        .groupby(["Ano", "Mês"], as_index=False)[cols_soma]
+                        .sum()
+                    )
+                    resumo_mensal = grade_meses.merge(agrup_mes, on=["Ano", "Mês"], how="left")
+                    for col_s in cols_soma:
+                        resumo_mensal[col_s] = resumo_mensal[col_s].fillna(0).astype(int)
+                    resumo_mensal = (
+                        resumo_mensal.sort_values(by=["Ano", "ordem_mes"], ascending=[False, True])
+                        .drop(columns=["ordem_mes"])
+                        .reset_index(drop=True)
+                    )
+                    resumo_mensal["% Comunicando"] = [
+                        fmt_pct((c / t * 100.0) if t > 0 else 0.0)
+                        for c, t in zip(resumo_mensal["Comunicando 48h"], resumo_mensal["Total do dia"])
+                    ]
+                    total_mensal = {"Ano": "TOTAL", "Mês": f"{len(resumo_mensal)} mês(es)"}
+                    for col_s in cols_soma:
+                        total_mensal[col_s] = int(resumo_mensal[col_s].sum())
+                    total_mensal["% Comunicando"] = fmt_pct(
+                        (total_mensal["Comunicando 48h"] / total_mensal["Total do dia"] * 100.0)
+                        if total_mensal["Total do dia"] > 0
+                        else 0.0
+                    )
+                    resumo_mensal = pd.concat(
+                        [resumo_mensal, pd.DataFrame([total_mensal])[resumo_mensal.columns]],
+                        ignore_index=True,
+                    )
+                    st.markdown("**Resumo mensal consolidado (12 meses por ano)**")
+                    st.dataframe(resumo_mensal, use_container_width=True, hide_index=True)
+
+                if mes_det != "Todos":
+                    df_det = df_det[df_det["Dia/Mês"].str.endswith(f"/{mes_det}")]
+
+                linha_total = {
+                    "Ano": "TOTAL",
+                    "Mês": mes_det if mes_det != "Todos" else "Todos",
+                    "Dia/Mês": f"{len(df_det)} dia(s)",
+                    "Pontos": "",
+                }
+                for col_s in cols_soma:
+                    linha_total[col_s] = int(df_det[col_s].sum()) if not df_det.empty else 0
+
+                df_det_com_total = pd.concat(
+                    [df_det, pd.DataFrame([linha_total])[df_det.columns]],
+                    ignore_index=True,
+                )
+                st.markdown("**Detalhamento diário**")
+                st.dataframe(df_det_com_total, use_container_width=True, hide_index=True)
+                st.download_button(
+                    "📥 Baixar detalhamento filtrado (.csv)",
+                    data=df_det_com_total.to_csv(index=False).encode("utf-8-sig"),
+                    file_name=f"detalhamento_{ano_det}_{mes_det}.csv",
+                    mime="text/csv",
+                )
+ (Comunicando <=48h,<=6h sem comunicar,>=24h sem comunicar,Nunca comunicou e Sem equipamentos)",
                 expanded=False,
             ):
                 st.dataframe(indicadores["df_paradas_ano_dia"], use_container_width=True, hide_index=True)
