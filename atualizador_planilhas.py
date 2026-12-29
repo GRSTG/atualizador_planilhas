@@ -532,12 +532,10 @@ def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
         "df_ultimo_mes": df_ultimo_mes,
         "df_paradas_ano_dia": detalhar_paradas_por_ano_dia(df),
     }
-
-
 def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
     registros = pontos_df.head(3000).to_dict(orient="records")
     dados_json = json.dumps(registros, ensure_ascii=False).replace("</", "<\\/")
-    url_maps = "https://googleapis.com" + quote(api_key) + "&callback=initMap"
+    url_maps = f"https://googleapis.com{quote(api_key)}&callback=initMap"
     script_tag = '<script async defer src="' + url_maps + '"></script>'
     linhas = [
         "<!DOCTYPE html><html lang='pt-BR'><head><meta charset='utf-8'/>",
@@ -602,71 +600,16 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
     ax_anos.set_title("Transmissões por Ano (2023 a 2026)", color="#f8fafc", fontsize=11.5, fontweight="bold", pad=12)
 
     fig.suptitle(f"Indicador Completo — {nome_planilha} ({fmt_br(ind['total'])} registros)", color="#ffffff", fontsize=13, fontweight="bold", y=0.97)
+    fig.tight_layout(rect=[0, 0.08, 1, 0.92])
+    return fig
 
 
-st.set_page_config(page_title="Telegestão - Manaus Luz", page_icon="💡", layout="wide")
-os.makedirs(PASTA, exist_ok=True)
+def figura_para_pdf(fig) -> bytes:
+    buffer = io.BytesIO()
+    fig.savefig(buffer, format="pdf", bbox_inches="tight", facecolor=fig.get_facecolor())
+    buffer.seek(0)
+    return buffer.getvalue()
 
-st.markdown("""<style>
-.stApp { background-color: #0b111e; color: #ffffff; }
-.block-container { padding-left: 1rem !important; padding-right: 1rem !important; max-width: 100% !important; }
-
-.login-card { background-color: #131c31; padding: 25px; border-radius: 12px; border: 1px solid #1e293b; text-align: center; margin-bottom: 20px; }
-.login-title { font-size: 19px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
-.login-sub { font-size: 13px; color: #94a3b8; }
-.header-int { font-size: 18px; font-weight: 700; color: #ffffff; }
-label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 700 !important; }
-
-.stTextInput > div > div > input {
-    background-color: #1e2530 !important;
-    color: #ffffff !important;
-    border: 1px solid #334155 !important;
-    font-weight: 700 !important;
-}
-.stTextInput > div > div > input::placeholder {
-    color: #cbd5e1 !important;
-    font-weight: 600 !important;
-    opacity: 1 !important;
-}
-
-.stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button, [data-testid="stFileUploaderDropzone"] button {
-    background-color: #2563eb !important;
-    color: #ffffff !important;
-    border: none !important;
-    font-weight: 700 !important;
-}
-
-[data-testid="stExpander"] {
-    background-color: #131c31 !important;
-    border: 1px solid #334155 !important;
-    border-radius: 8px !important;
-}
-[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p {
-    background-color: #1e293b !important;
-    color: #ffffff !important;
-    font-weight: 700 !important;
-    border-radius: 8px !important;
-}
-
-[data-testid="stFileUploaderDropzone"] {
-    background-color: #1e2530 !important;
-    border: 1px dashed #475569 !important;
-    color: #ffffff !important;
-}
-[data-testid="stFileUploaderDropzone"] span, [data-testid="stFileUploaderDropzone"] small {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
-
-[data-testid="stSelectbox"] > div > div {
-    background-color: #1e2530 !important;
-    border: 1px solid #334155 !important;
-}
-[data-testid="stSelectbox"] div, [data-testid="stSelectbox"] span {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
-[data-testid="stSelectbox"] svg {
     fill: #ffffff !important;
 }
 div[data-baseweb="select"] * {
