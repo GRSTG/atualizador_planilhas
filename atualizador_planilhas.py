@@ -18,8 +18,8 @@ TITULO = "Telegestão | Manaus Luz"
 SUBTITULO = "Cadastro operacional • Manaus Luz • Desenvolvido por GRS Soluções"
 PASTA = "planilhas_salvas"
 if "drive_sincronizado" not in st.session_state:
-sincronizar_drive_para_local(PASTA)
-st.session_state["drive_sincronizado"] = True
+    sincronizar_drive_para_local(PASTA)
+    st.session_state["drive_sincronizado"] = True
 
 
 def fmt_br(valor) -> str:
