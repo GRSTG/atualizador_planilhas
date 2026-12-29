@@ -610,8 +610,71 @@ def figura_para_pdf(fig) -> bytes:
     buffer.seek(0)
     return buffer.getvalue()
 
-    fill: #ffffff !important;
+st.set_page_config(page_title="Telegestão - Manaus Luz", page_icon="💡", layout="wide")
+os.makedirs(PASTA, exist_ok=True)
 
+st.markdown("""<style>
+.stApp { background-color: #0b111e; color: #ffffff; }
+.block-container { padding-left: 1rem !important; padding-right: 1rem !important; max-width: 100% !important; }
+
+.login-card { background-color: #131c31; padding: 25px; border-radius: 12px; border: 1px solid #1e293b; text-align: center; margin-bottom: 20px; }
+.login-title { font-size: 19px; font-weight: 700; color: #ffffff; margin-bottom: 6px; }
+.login-sub { font-size: 13px; color: #94a3b8; }
+.header-int { font-size: 18px; font-weight: 700; color: #ffffff; }
+label[data-testid="stWidgetLabel"] p { color: #f8fafc !important; font-weight: 700 !important; }
+
+.stTextInput > div > div > input {
+    background-color: #1e2530 !important;
+    color: #ffffff !important;
+    border: 1px solid #334155 !important;
+    font-weight: 700 !important;
+}
+.stTextInput > div > div > input::placeholder {
+    color: #cbd5e1 !important;
+    font-weight: 600 !important;
+    opacity: 1 !important;
+}
+
+.stButton > button, div[data-testid="stFormSubmitButton"] > button, div[data-testid="stDownloadButton"] > button, [data-testid="stFileUploaderDropzone"] button {
+    background-color: #2563eb !important;
+    color: #ffffff !important;
+    border: none !important;
+    font-weight: 700 !important;
+}
+
+[data-testid="stExpander"] {
+    background-color: #131c31 !important;
+    border: 1px solid #334155 !important;
+    border-radius: 8px !important;
+}
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary p {
+    background-color: #1e293b !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    border-radius: 8px !important;
+}
+
+[data-testid="stFileUploaderDropzone"] {
+    background-color: #1e2530 !important;
+    border: 1px dashed #475569 !important;
+    color: #ffffff !important;
+}
+[data-testid="stFileUploaderDropzone"] span, [data-testid="stFileUploaderDropzone"] small {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+[data-testid="stSelectbox"] > div > div {
+    background-color: #1e2530 !important;
+    border: 1px solid #334155 !important;
+}
+[data-testid="stSelectbox"] div, [data-testid="stSelectbox"] span {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+[data-testid="stSelectbox"] svg {
+    fill: #ffffff !important;
+}
 div[data-baseweb="select"] * {
     color: #ffffff !important;
     font-weight: 700 !important;
