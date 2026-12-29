@@ -535,11 +535,15 @@ def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
 def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
     registros = pontos_df.head(3000).to_dict(orient="records")
     dados_json = json.dumps(registros, ensure_ascii=False).replace("</", "<\\/")
-    url_maps = f"https://googleapis.com{quote(api_key)}&callback=initMap"
+    url_maps = (
+        "https://googleapis.com"
+        + quote(api_key)
+        + "&callback=initMap"
+    )
     script_tag = '<script async defer src="' + url_maps + '"></script>'
     linhas = [
         "<!DOCTYPE html><html lang='pt-BR'><head><meta charset='utf-8'/>",
-        "<style>html,body,#gmap{margin:0;padding:0;width:100%;height:520px;background:#0b111e;font-family:Arial,sans-serif;}</style>",
+        "<style>html,body,#gmap{margin:0;padding:0;width:100%;height:450px;background:#0b111e;font-family:Arial,sans-serif;}</style>",
         "</head><body><div id='gmap'></div><script>",
         "const PONTOS = " + dados_json + ";",
         "function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}",
@@ -556,6 +560,99 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
         "</script>" + script_tag + "</body></html>",
     ]
     return "".join(linhas)
+
+def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
+    ind = calcular_indicadores_planilha(df)
+    fig, (ax_status, ax_anos) = plt.subplots(1, 2, figsize=(11.2, 4.3), dpi=140)
+    fig.patch.set_facecolor("#0b111e")
+
+    valores_status = [
+        ind["comunicando"],
+        ind["sem_6h"],
+        ind["sem_24h"],
+        ind["nunca_transmitiu"],
+        ind["sem_equipamentos"],
+    ]
+    labels_status = [
+        "Comunicando (<=6h)",
+        "6h sem comunicar",
+        "Mais de 24h sem comunicar",
+        "Nunca comunicou",
+        "Sem equipamentos",
+    ]
+    cores_status = [
+        MAPA_CORES_STATUS[STATUS_COMUNICANDO],
+        MAPA_CORES_STATUS[STATUS_SEM_6H],
+        MAPA_CORES_STATUS[STATUS_SEM_24H],
+        MAPA_CORES_STATUS[STATUS_NUNCA],
+        MAPA_CORES_STATUS[STATUS_SEM_EQUIP],
+    ]
+    pares_s = [(l, v, c) for l, v, c in zip(labels_status, valores_status, cores_status) if v > 0]
+    ax_status.set_facecolor("#0b111e")
+    if pares_s:
+        ls, vs, cs = zip(*pares_s)
+        total_s = sum(vs)
+        wedges_s, _ = ax_status.pie(
+            vs,
+            colors=cs,
+            radius=0.88,
+            startangle=135,
+            counterclock=False,
+            wedgeprops={"width": 0.36, "linewidth": 1.8},
+        )
+        for w, c in zip(wedges_s, cs):
+            w.set_edgecolor("#94a3b8" if c == "#111827" else "#0b111e")
+        ax_status.text(0, 0.06, fmt_br(total_s), ha="center", va="center", color="#ffffff", fontsize=12.5, fontweight="bold")
+        ax_status.text(0, -0.16, "pontos totais", ha="center", va="center", color="#94a3b8", fontsize=8)
+        leg_s = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_s * 100)})" for l, v in zip(ls, vs)]
+        ax_status.legend(
+            wedges_s,
+            leg_s,
+            loc="center left",
+            bbox_to_anchor=(0.98, 0.5),
+            frameon=False,
+            labelcolor="#e2e8f0",
+            fontsize=8.3,
+        )
+    ax_status.set_title("Status Geral (5 Faixas)", color="#f8fafc", fontsize=10.5, fontweight="bold", pad=6)
+
+    cores_anos = ["#38bdf8", "#818cf8", "#a855f7", "#2563eb"]
+    pares_a = [(str(a), ind["por_ano"][a]["qtd"], c) for a, c in zip(ANOS_INDICADOR, cores_anos) if ind["por_ano"][a]["qtd"] > 0]
+    ax_anos.set_facecolor("#0b111e")
+    if pares_a:
+        la, va, ca = zip(*pares_a)
+        total_a = sum(va)
+        wedges_a, _ = ax_anos.pie(
+            va,
+            colors=ca,
+            radius=0.88,
+            startangle=135,
+            counterclock=False,
+            wedgeprops={"width": 0.36, "edgecolor": "#0b111e", "linewidth": 2.0},
+        )
+        ax_anos.text(0, 0.06, fmt_pct(ind["pct_ultimo_mes"]), ha="center", va="center", color="#38bdf8", fontsize=12, fontweight="bold")
+        ax_anos.text(0, -0.16, "no último mês", ha="center", va="center", color="#94a3b8", fontsize=8)
+        leg_a = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_a * 100)})" for l, v in zip(la, va)]
+        ax_anos.legend(
+            wedges_a,
+            leg_a,
+            loc="center left",
+            bbox_to_anchor=(0.98, 0.5),
+            frameon=False,
+            labelcolor="#e2e8f0",
+            fontsize=8.3,
+        )
+    ax_anos.set_title("Transmissões por Ano (2023 a 2026)", color="#f8fafc", fontsize=10.5, fontweight="bold", pad=6)
+
+    fig.suptitle(
+        f"Indicador Completo — {nome_planilha} ({fmt_br(ind['total'])} registros)",
+        color="#ffffff",
+        fontsize=11.5,
+        fontweight="bold",
+        y=0.97,
+    )
+    fig.subplots_adjust(left=0.02, right=0.77, top=0.84, bottom=0.06, wspace=0.72)
+    return fig
 
 
 def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
@@ -602,7 +699,6 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
     fig.suptitle(f"Indicador Completo — {nome_planilha} ({fmt_br(ind['total'])} registros)", color="#ffffff", fontsize=13, fontweight="bold", y=0.97)
     fig.tight_layout(rect=[0, 0.08, 1, 0.92])
     return fig
-
 
 def figura_para_pdf(fig) -> bytes:
     buffer = io.BytesIO()
