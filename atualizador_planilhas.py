@@ -480,6 +480,26 @@ def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
     colunas = ["lat", "lon", "status", "cor", "referencia", "serial", "ultima_data", "rota", "ano", "dia_mes"]
     if col_lat is None or col_lon is None:
         return pd.DataFrame(columns=colunas)
+        
+    col_lat = _encontrar_coluna(df, ["latitude", "lat"])
+    col_lon = _encontrar_coluna(df, ["longitude", "long", "lon", "lng"])
+    colunas = ["lat", "lon", "status", "cor", "referencia", "serial", "ultima_data", "rota", "ano", "dia_mes"]
+
+    if col_lat is None or col_lon is None:
+        col_coord = _encontrar_coluna(df, ["coordenada", "coordenadas", "coord", "gps", "localizacao", "posicao"])
+        if col_coord is None:
+            return pd.DataFrame(columns=colunas)
+        pares = (
+            df[col_coord]
+            .astype(str)
+            .str.extract(r"(-?\d+[.,]\d+)\s*[,;/\s]\s*(-?\d+[.,]\d+)")
+        )
+        df = df.copy()
+        df["_lat_extraida"] = pares[0]
+        df["_lon_extraida"] = pares[1]
+        col_lat = "_lat_extraida"
+        col_lon = "_lon_extraida"
+
 
     lat = _converter_coordenada(df[col_lat], 90.0)
     lon = _converter_coordenada(df[col_lon], 180.0)
