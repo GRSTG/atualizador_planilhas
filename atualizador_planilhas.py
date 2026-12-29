@@ -452,8 +452,52 @@ def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
         sem_data["Mês"] = "Sem data"
         sem_data["Dia/Mês"] = "Sem data"
         completo = pd.concat([completo, sem_data[completo.columns]], ignore_index=True)
-
     return completo.drop(columns=["chave_data"])
+    
+def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
+    col_lat = _encontrar_coluna(df, ["latitude", "lat"])
+    col_lon = _encontrar_coluna(df, ["longitude", "long", "lon", "lng"])
+    colunas = ["lat", "lon", "status", "cor", "referencia", "serial", "ultima_data", "rota", "ano", "dia_mes"]
+    if col_lat is None or col_lon is None:
+        return pd.DataFrame(columns=colunas)
+
+    lat = _converter_coordenada(df[col_lat], 90.0)
+    lon = _converter_coordenada(df[col_lon], 180.0)
+    validos = lat.notna() & lon.notna()
+    if not validos.any():
+        return pd.DataFrame(columns=colunas)
+
+    col_serial = _encontrar_coluna(
+        df,
+        ["serial de cadastro", "numero de serie", "numero de serie atual", "numero serial", "serial"],
+    )
+    col_ref = _encontrar_coluna(df, ["referencia", "plaqueta atual", "local da instalacao"])
+    col_rota = _encontrar_coluna(
+        df,
+        ["rota de cadastro (ref)", "rota de cadastro (ns)", "rota de cadastro", "concentrador"],
+    )
+
+    status, dt_transm, texto_transm = classificar_status_linhas(df)
+    dt_ref = dt_transm.fillna(_extrair_datas_cadastro(df))
+    seriais = (
+        df[col_serial].apply(limpar_numero_serie_valor)
+        if col_serial is not None
+        else pd.Series("", index=df.index)
+    )
+
+    pontos = pd.DataFrame({
+        "lat": lat[validos].astype(float),
+        "lon": lon[validos].astype(float),
+        "status": status[validos],
+        "cor": status[validos].map(MAPA_CORES_STATUS),
+        "referencia": df.loc[validos, col_ref].astype(str) if col_ref else "",
+        "serial": seriais[validos],
+        "ultima_data": texto_transm[validos],
+        "rota": df.loc[validos, col_rota].astype(str) if col_rota else "",
+        "ano": dt_ref[validos].dt.year.fillna(0).astype(int).astype(str).replace("0", "Sem data"),
+        "dia_mes": dt_ref[validos].dt.strftime("%d/%m").fillna("Sem data"),
+    })
+    return pontos.reset_index(drop=True)
 
 def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
     total = len(df)
