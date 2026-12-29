@@ -1521,7 +1521,7 @@ else:
                 st.info("Nenhuma transmissão encontrada no período do último mês.")
 
         st.divider()
-        st.subheader("🗺️ Mapa de Pontos Geolocalizados (Google Maps)")
+        st.subheader("🗺️ Mapa de Pontos Geolocalizados")
         pontos_mapa = extrair_pontos_mapa(df_planilha_inteira)
         if sel != "Gerencial_de_Instalações":
             df_gerencial = None
@@ -1545,7 +1545,7 @@ else:
         else:
             cm_busca, cm_status, cm_ano = st.columns([5, 3, 2])
             pesquisa_mapa = cm_busca.text_input(
-                "🔎 Pesquisar no mapa (Referência, Serial, Rota, Data ou Coordenada):",
+                "🔎 Pesquisar no mapa (Referência, Serial, Rota, Data, Coordenada, Logradouro, Bairro ou Rede):",
                 placeholder="Ex.: 292465, 2608568934917, Rede 95...",
                 key=f"busca_mapa_{sel}",
             )
