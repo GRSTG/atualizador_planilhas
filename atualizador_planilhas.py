@@ -821,7 +821,7 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
     fig.patch.set_facecolor("#0b111e")
 
     valores_status = [ind["comunicando"], ind["sem_6h"], ind["sem_24h"], ind["nunca_transmitiu"], ind["sem_equipamentos"]]
-    labels_status = ["Comunicando (<=6h)", "6h sem comunicar", "Mais de 24h sem comunicar", "Nunca comunicou", "Sem equipamentos"]
+    labels_status = ["Comunicando", "6h sem comunicar", "Mais de 24h sem comunicar", "Nunca comunicou", "Sem equipamentos"]
     cores_status = [
         MAPA_CORES_STATUS[STATUS_COMUNICANDO],
         MAPA_CORES_STATUS[STATUS_SEM_6H],
