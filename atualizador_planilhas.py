@@ -692,7 +692,7 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str = "") -> s
         "for(let i=0;i<PONTOS.length;i+=passo){bounds.push([PONTOS[i][0],PONTOS[i][1]]);}",
         "if(bounds.length>0){map.fitBounds(bounds);}",
         "const marcadores = [];",
-        "function raioAtual(parado){const z=map.getZoom();return z>=15?8.5:(z>=13?6.5:4.8);}",,
+        "function raioAtual(parado){const z=map.getZoom();return z>=15?8.5:(z>=13?6.5:4.8);}",
         "for(let i=0;i<PONTOS.length;i++){const p=PONTOS[i];const parado=p[2]!=='#16a34a';",
         "const destino=camadasPorCor[p[2]]||camadaAzul;",
         "const m=L.circleMarker([p[0],p[1]],{renderer:renderer,radius:raioAtual(parado),fillColor:p[2],fillOpacity:parado?1:0.45,stroke:parado,color:'#ffffff',weight:1.2}).addTo(destino);",
