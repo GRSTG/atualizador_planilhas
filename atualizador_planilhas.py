@@ -670,8 +670,26 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str = "") -> s
         "cont.textContent=(indiceAtual+1)+' de '+resultados.length+' resultado(s)';}",
         "function buscar(){const q=inp.value.trim().toLowerCase();msg.style.display='none';nav.style.display='none';resultados=[];",
         "if(!q){if(marcadorDestaque){map.removeLayer(marcadorDestaque);marcadorDestaque=null;}return;}",
+        "const exatos = new Array(); const parciais = new Array();",
+        "for(let i=0;i<PONTOS.length;i++){const p=PONTOS[i];const ref=String(p[3]||'').trim().toLowerCase();const ser=String(p[4]||'').trim().toLowerCase();",
+        "if(ref===q||ser===q){exatos.push(p);}else if(ref.includes(q)||ser.includes(q)){parciais.push(p);}}",
+        "resultados=exatos.concat(parciais);",
+        "if(resultados.length===0){if(marcadorDestaque){map.removeLayer(marcadorDestaque);marcadorDestaque=null;}msg.textContent='Referência não encontrada.';msg.style.display='block';return;}",
+        "nav.style.display='flex';",
+        "btnAnt.style.display=resultados.length>1?'inline-block':'none';",
+        "btnProx.style.display=resultados.length>1?'inline-block':'none';",
+        "focarResultado(0);}",
+        "btn.addEventListener('click',buscar);",
+        "btnAnt.addEventListener('click',()=>focarResultado(indiceAtual-1));",
+        "btnProx.addEventListener('click',()=>focarResultado(indiceAtual+1));",
+        "inp.addEventListener('keydown',(ev)=>{if(ev.key==='Enter'){ev.preventDefault();buscar();}});",
+        "return wrap;}});",
+        "new ControleBusca().addTo(map);",
+        "</script></body></html>",
+    ]
+    return "".join(linhas)
 
-
+        
 def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
     ind = calcular_indicadores_planilha(df)
     fig, (ax_status, ax_anos) = plt.subplots(1, 2, figsize=(11.2, 4.3), dpi=140)
