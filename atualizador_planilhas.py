@@ -611,7 +611,7 @@ def figura_para_pdf(fig) -> bytes:
     return buffer.getvalue()
 
     fill: #ffffff !important;
-}
+
 div[data-baseweb="select"] * {
     color: #ffffff !important;
     font-weight: 700 !important;
