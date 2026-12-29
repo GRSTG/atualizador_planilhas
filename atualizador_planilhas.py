@@ -346,8 +346,8 @@ def _converter_coordenada(serie: pd.Series, limite: float) -> pd.Series:
 
 
 STATUS_COMUNICANDO = "Comunicando nas últimas 48h"
-STATUS_SEM_6H = "Pararam de comunicar nas últimas 6h"
-STATUS_SEM_24H = "Pararam de comunicar mais de 24h"
+STATUS_SEM_6H = "Sem comunicar nas últimas 6h"
+STATUS_SEM_24H = "Mais de 24h sem comunicar (2023 a 2026)"
 STATUS_NUNCA = "Nunca comunicou"
 STATUS_SEM_EQUIP = "Sem equipamentos"
 
@@ -372,24 +372,28 @@ def classificar_status_linhas(df: pd.DataFrame):
     dt_transm, texto_transm = _extrair_datetimes_transmissao(df)
     texto_norm = texto_transm.str.lower().str.strip()
 
-    agora_manaus = pd.Timestamp.now(tz=ZoneInfo("America/Manaus")).tz_localize(None)
-    horas = (agora_manaus - dt_transm).dt.total_seconds() / 3600.0
-
     sem_equip = seriais == ""
     nunca_transm = (~sem_equip) & (
         texto_norm.str.contains("nunca transmit", na=False)
         | (dt_transm.isna() & (texto_norm == ""))
     )
-    parou_24h = (~sem_equip) & (~nunca_transm) & dt_transm.notna() & (horas > 24.0) & (horas <= 48.0)
-    parou_6h = (~sem_equip) & (~nunca_transm) & dt_transm.notna() & (horas > 6.0) & (horas <= 24.0)
+
+    dt_validas = dt_transm[~sem_equip & ~nunca_transm].dropna()
+    ref_planilha = dt_validas.max() if not dt_validas.empty else pd.Timestamp.now(tz=ZoneInfo("America/Manaus")).tz_localize(None)
+    horas = (ref_planilha - dt_transm).dt.total_seconds() / 3600.0
+
+    desde_2023 = dt_transm.notna() & (dt_transm >= pd.Timestamp("2023-01-01")) & (dt_transm.dt.year <= 2026)
+    sem_6h = (~sem_equip) & (~nunca_transm) & dt_transm.notna() & (horas > 6.0) & (horas <= 24.0)
+    mais_24h_2023_2026 = (~sem_equip) & (~nunca_transm) & desde_2023 & (horas > 24.0)
 
     status = pd.Series(STATUS_COMUNICANDO, index=df.index)
-    status = status.mask(parou_6h, STATUS_SEM_6H)
-    status = status.mask(parou_24h, STATUS_SEM_24H)
+    status = status.mask(sem_6h, STATUS_SEM_6H)
+    status = status.mask(mais_24h_2023_2026, STATUS_SEM_24H)
     status = status.mask(nunca_transm, STATUS_NUNCA)
     status = status.mask(sem_equip, STATUS_SEM_EQUIP)
     return status, dt_transm, texto_transm
-    
+
+ 
 def _extrair_datas_cadastro(df: pd.DataFrame) -> pd.Series:
     col_cad = _encontrar_coluna(df, ["data de instalacao", "data cadastro", "data"])
     if col_cad is None:
@@ -734,11 +738,12 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
         ind["sem_equipamentos"],
     ]
     labels_status = [
-        "Comunicando (<=48h)",
-        "<=6h sem comunicar",
-        "Mais de 24h sem comunicar",
-        "Nunca comunicou",
-        "Sem equipamentos",
+        STATUS_COMUNICANDO,
+        STATUS_SEM_6H,
+        STATUS_SEM_24H,
+        STATUS_NUNCA,
+        STATUS_SEM_EQUIP,
+    ]
     ]
     cores_status = [
         MAPA_CORES_STATUS[STATUS_COMUNICANDO],
@@ -765,14 +770,14 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
         ax_status.text(0, 0.06, fmt_br(total_s), ha="center", va="center", color="#ffffff", fontsize=12.5, fontweight="bold")
         ax_status.text(0, -0.16, "pontos totais", ha="center", va="center", color="#94a3b8", fontsize=8)
         leg_s = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_s * 100)})" for l, v in zip(ls, vs)]
-        ax_status.legend(
+       ax_status.legend(
             wedges_s,
             leg_s,
             loc="center left",
             bbox_to_anchor=(0.98, 0.5),
             frameon=False,
             labelcolor="#e2e8f0",
-            fontsize=8.3,
+            fontsize=7.3,
         )
     ax_status.set_title("Status Geral (5 Faixas)", color="#f8fafc", fontsize=10.5, fontweight="bold", pad=6)
 
@@ -811,9 +816,8 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
         fontweight="bold",
         y=0.97,
     )
-    fig.subplots_adjust(left=0.02, right=0.77, top=0.84, bottom=0.06, wspace=0.72)
+    fig.subplots_adjust(left=0.02, right=0.73, top=0.84, bottom=0.06, wspace=0.82)
     return fig
-
 
 def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
     ind = calcular_indicadores_planilha(df)
