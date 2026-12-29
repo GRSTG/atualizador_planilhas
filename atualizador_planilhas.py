@@ -1772,19 +1772,19 @@ else:
             )
         )
         st.dataframe(df_mapa_export, use_container_width=True, hide_index=True)
-            import io
+        import io
 
-            _buffer_xlsx = io.BytesIO()
-            df_mapa_export.to_excel(_buffer_xlsx, index=False, engine="openpyxl")
-            _, _col_btn_dl = st.columns([4, 1])
-            with _col_btn_dl:
-                st.download_button(
-                    label="Baixar planilha (.xlsx)",
-                    data=_buffer_xlsx.getvalue(),
-                    file_name="pontos_mapa_filtrados.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True,
-                )
+        _buffer_xlsx = io.BytesIO()
+        df_mapa_export.to_excel(_buffer_xlsx, index=False, engine="openpyxl")
+        _, _col_btn_dl = st.columns([4, 1])
+        with _col_btn_dl:
+            st.download_button(
+                label="Baixar planilha (.xlsx)",
+                data=_buffer_xlsx.getvalue(),
+                file_name="pontos_mapa_filtrados.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+            )
 
 
 
