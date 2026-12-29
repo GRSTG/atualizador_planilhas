@@ -535,7 +535,7 @@ def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
 def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
     registros = pontos_df.head(3000).to_dict(orient="records")
     dados_json = json.dumps(registros, ensure_ascii=False).replace("</", "<\\/")
-   host = "maps" + ".googleapis" + ".com"
+    host = "maps" + ".googleapis" + ".com"
     caminho = "/maps/api/js" + "?key="
     url_maps = "https://" + host + caminho + quote(api_key) + "&callback=initMap"
 
