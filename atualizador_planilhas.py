@@ -1534,12 +1534,33 @@ else:
         
             if df_gerencial is not None and not df_gerencial.empty:
                 pontos_gerencial = extrair_pontos_mapa(df_gerencial)
-                if not pontos_gerencial.empty:
-                    pontos_mapa = pd.concat(
-                        [pontos_mapa, pontos_gerencial],
-                        ignore_index=True,
-                    ).drop_duplicates(subset=["referencia", "serial", "lat", "lon"], keep="first")
-
+            if not pontos_gerencial.empty:
+                pg_validos = pontos_gerencial.copy()
+                pg_validos["_serial_chave"] = pg_validos["serial"].fillna("").astype(str).str.strip()
+                pg_lookup = (
+                    pg_validos[pg_validos["_serial_chave"] != ""]
+                    .drop_duplicates(subset=["_serial_chave"], keep="first")
+                    .set_index("_serial_chave")
+                )
+            
+                pontos_mapa["_serial_chave"] = pontos_mapa["serial"].fillna("").astype(str).str.strip()
+                for _col_extra in ("potencia", "logradouro", "bairro"):
+                    if _col_extra not in pontos_mapa.columns:
+                        pontos_mapa[_col_extra] = ""
+                    _vazio = pontos_mapa[_col_extra].fillna("").astype(str).str.strip().isin(["", "-"])
+                    pontos_mapa.loc[_vazio, _col_extra] = (
+                        pontos_mapa.loc[_vazio, "_serial_chave"]
+                        .map(pg_lookup[_col_extra])
+                        .fillna("")
+                    )
+                pontos_mapa = pontos_mapa.drop(columns=["_serial_chave"])
+            
+                pontos_mapa = pd.concat(
+                    [pontos_mapa, pontos_gerencial],
+                    ignore_index=True,
+                ).drop_duplicates(subset=["referencia", "serial", "lat", "lon"], keep="first")
+    
+    
         if pontos_mapa.empty:
             st.info("Esta planilha não possui colunas válidas de Latitude e Longitude para exibir no mapa.")
         else:
@@ -1716,44 +1737,43 @@ else:
                     )
                 else:
                     st.warning("Chave `[google_maps] api_key` não encontrada nos Secrets do Streamlit.")
-                               
-                if pesquisa_mapa.strip():
-                    df_mapa_export = (
-                        pontos_filtrados[["referencia", "serial", "status", "ultima_data", "rota", "lat", "lon"]]
-                        .rename(
-                            columns={
-                                "referencia": "Referência",
-                                "serial": "Serial",
-                                "status": "Status",
-                                "ultima_data": "Data",
-                                "rota": "Rota",
-                                "lat": "Latitude",
-                                "lon": "Longitude",
-                            }
-                        )
-                        .copy()
-                    )
-                    st.dataframe(
-                        df_mapa_export.head(200),
-                        use_container_width=True,
-                        hide_index=True,
-                    )
-                    termo_arquivo = re.sub(r"[^a-zA-Z0-9_-]+", "_", pesquisa_mapa.strip()).strip("_").lower()
-                    nome_arquivo_mapa = f"mapa_{termo_arquivo}.xlsx" if termo_arquivo else "mapa_filtrado.xlsx"
-                    buf_mapa = io.BytesIO()
-                    with pd.ExcelWriter(buf_mapa, engine="openpyxl") as writer:
-                        df_mapa_export.to_excel(writer, index=False, sheet_name="Pontos")
-                    _, col_dl_mapa = st.columns([6, 2])
-                    with col_dl_mapa:
-                        st.download_button(
-                            "📥 Baixar filtrados (.xlsx)",
-                            data=buf_mapa.getvalue(),
-                            file_name=nome_arquivo_mapa,
-                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            use_container_width=True,
-                            key=f"dl_mapa_{sel}",
-                        )
 
+            if pesquisa_mapa.strip():
+            cols_mapa_export = [
+                c
+                for c in [
+                    "referencia",
+                    "serial",
+                    "potencia",
+                    "status",
+                    "ultima_data",
+                    "rota",
+                    "logradouro",
+                    "bairro",
+                    "lat",
+                    "lon",
+                ]
+                if c in pontos_filtrados.columns
+            ]
+            df_mapa_export = (
+                pontos_filtrados[cols_mapa_export]
+                .rename(
+                    columns={
+                        "referencia": "Referência",
+                        "serial": "Serial",
+                        "potencia": "Potência",
+                        "status": "Status",
+                        "ultima_data": "Data",
+                        "rota": "Rota",
+                        "logradouro": "Logradouro",
+                        "bairro": "Bairro",
+                        "lat": "Latitude",
+                        "lon": "Longitude",
+                    }
+                )
+            )
+
+            
     if st.session_state.get("user") == "admin":
         st.divider()
         with st.expander("🔒 Área Restrita", expanded=False):
