@@ -391,8 +391,12 @@ def classificar_status_linhas(df: pd.DataFrame):
     status = status.mask(mais_24h_2023_2026, STATUS_SEM_24H)
     status = status.mask(nunca_transm, STATUS_NUNCA)
     status = status.mask(sem_equip, STATUS_SEM_EQUIP)
+    texto_limpo = texto_transm.fillna("").astype(str).str.strip()
+    eh_traco_nunca = texto_limpo.isin(["-", "–", "—"])
+    # Aplica apenas onde há equipamento (não sobrescreve "Sem equipamentos")
+    mask_nunca_traco = eh_traco_nunca & (status != "Sem equipamentos")
+    status.loc[mask_nunca_traco] = "Nunca comunicou"
     return status, dt_transm, texto_transm
-
  
 def _extrair_datas_cadastro(df: pd.DataFrame) -> pd.Series:
     col_cad = _encontrar_coluna(df, ["data de instalacao", "data cadastro", "data"])
