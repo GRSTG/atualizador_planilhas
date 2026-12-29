@@ -744,7 +744,7 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
         STATUS_NUNCA,
         STATUS_SEM_EQUIP,
     ]
-    ]
+    
     cores_status = [
         MAPA_CORES_STATUS[STATUS_COMUNICANDO],
         MAPA_CORES_STATUS[STATUS_SEM_6H],
