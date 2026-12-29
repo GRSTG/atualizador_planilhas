@@ -1534,7 +1534,7 @@ else:
         
             if df_gerencial is not None and not df_gerencial.empty:
                 pontos_gerencial = extrair_pontos_mapa(df_gerencial)
-            if not pontos_gerencial.empty:
+            if "pontos_gerencial" in locals() and pontos_gerencial is not None and not pontos_gerencial.empty:
                 pg_validos = pontos_gerencial.copy()
                 pg_validos["_serial_chave"] = pg_validos["serial"].fillna("").astype(str).str.strip()
                 pg_lookup = (
