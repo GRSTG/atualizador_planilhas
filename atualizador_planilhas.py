@@ -532,7 +532,7 @@ def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
         "df_ultimo_mes": df_ultimo_mes,
         "df_paradas_ano_dia": detalhar_paradas_por_ano_dia(df),
     }
-def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
+def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str = "") -> str:
     ordem_camada = {
         "#16a34a": 0,
         "#2563eb": 1,
@@ -557,45 +557,38 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
     ]
     compacto.sort(key=lambda item: ordem_camada.get(item[2], 1))
     dados_json = json.dumps(compacto, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    host = "maps" + ".googleapis" + ".com"
-    caminho = "/maps/api/js" + "?key="
-    url_maps = "https://" + host + caminho + quote(api_key) + "&callback=initMap"
-    script_tag = '<script async defer src="' + url_maps + '"></script>'
     linhas = [
         "<!DOCTYPE html><html lang='pt-BR'><head><meta charset='utf-8'/>",
+        "<link rel='stylesheet' href='https://unpkg.com>",
+        "<script src='https://unpkg.com'></script>",
         "<style>html,body,#gmap{margin:0;padding:0;width:100%;height:460px;background:#0b111e;font-family:Arial,sans-serif;}</style>",
         "</head><body><div id='gmap'></div><script>",
         "const PONTOS = " + dados_json + ";",
         "function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}",
-        "function initMap(){",
-        "const map=new google.maps.Map(document.getElementById('gmap'),{center:{lat:-3.105,lng:-60.015},zoom:12});",
-        "const info=new google.maps.InfoWindow();",
-        "const bounds=new google.maps.LatLngBounds();",
-        "const passo=Math.max(1,Math.floor(PONTOS.length/1500));",
-        "for(let i=0;i<PONTOS.length;i+=passo){bounds.extend({lat:PONTOS[i][0],lng:PONTOS[i][1]});}",
-        "if(PONTOS.length>0){map.fitBounds(bounds);}",
-        "class CamadaPontos extends google.maps.OverlayView{",
-        "onAdd(){this.canvas=document.createElement('canvas');this.canvas.style.position='absolute';this.canvas.style.pointerEvents='none';this.getPanes().overlayLayer.appendChild(this.canvas);}",
-        "draw(){const proj=this.getProjection();if(!proj||!this.canvas)return;const div=map.getDiv();const w=div.clientWidth,h=div.clientHeight;const dpr=window.devicePixelRatio||1;",
-        "this.canvas.width=w*dpr;this.canvas.height=h*dpr;this.canvas.style.width=w+'px';this.canvas.style.height=h+'px';",
-        "const ne=proj.fromLatLngToDivPixel(map.getBounds().getNorthEast());const sw=proj.fromLatLngToDivPixel(map.getBounds().getSouthWest());",
-        "this.canvas.style.left=sw.x+'px';this.canvas.style.top=ne.y+'px';",
-        "const ctx=this.canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);",
-        "const z=map.getZoom();const r=z>=15?3.0:(z>=13?2.0:1.3);",
-        "for(let i=0;i<PONTOS.length;i++){const p=PONTOS[i];const px=proj.fromLatLngToDivPixel(new google.maps.LatLng(p[0],p[1]));",
-        "const x=px.x-sw.x,y=px.y-ne.y;if(x<-6||y<-6||x>w+6||y>h+6)continue;",
-        "ctx.fillStyle=p[2];ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}}",
-        "onRemove(){if(this.canvas&&this.canvas.parentNode){this.canvas.parentNode.removeChild(this.canvas);}}}",
-        "const camada=new CamadaPontos();camada.setMap(map);",
-        "map.addListener('idle',()=>camada.draw());",
-        "map.addListener('click',(ev)=>{const lat=ev.latLng.lat(),lng=ev.latLng.lng();let melhor=null,menor=0.0004;",
-        "for(let i=PONTOS.length-1;i>=0;i--){const p=PONTOS[i];const d=Math.hypot(p[0]-lat,p[1]-lng);if(d<menor){menor=d;melhor=p;}}",
-        "if(melhor){info.setPosition({lat:melhor[0],lng:melhor[1]});",
-        "info.setContent('<div style=\"color:#111827;font-size:13px;line-height:1.45;\"><b>Ref:</b> '+esc(melhor[3]||'-')+",
-        "'<br><b>Serial:</b> '+esc(melhor[4]||'Sem equipamento')+'<br><b>Status:</b> <b style=\"color:'+esc(melhor[2])+'\">'+esc(melhor[5])+'</b>'+",
-        "'<br><b>Data:</b> '+esc(melhor[6]||'Sem registro')+'<br><b>Ano/Dia:</b> '+esc(melhor[7])+' • '+esc(melhor[8])+'</div>');",
-        "info.open(map);}});}",
-        "</script>" + script_tag + "</body></html>",
+        "const ruas = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});",
+        "const sat = L.tileLayer('https://arcgisonline.com{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'});",
+        "const rotulos = L.tileLayer('https://arcgisonline.com{z}/{y}/{x}',{maxZoom:19});",
+        "const lugares = L.tileLayer('https://arcgisonline.com{z}/{y}/{x}',{maxZoom:19});",
+        "const hibrido = L.layerGroup([sat, rotulos, lugares]);",
+        "const map = L.map('gmap',{center:[-3.105,-60.015],zoom:12,preferCanvas:true,layers:[hibrido]});",
+        "L.control.layers({'Satélite Híbrido (Gratuito)':hibrido,'Mapa de Ruas (Gratuito)':ruas}).addTo(map);",
+        "const renderer = L.canvas({padding:0.5});",
+        "const bounds = [];",
+        "const passo = Math.max(1, Math.floor(PONTOS.length / 1500));",
+        "for(let i=0;i<PONTOS.length;i+=passo){bounds.push([PONTOS[i][0],PONTOS[i][1]]);}",
+        "if(bounds.length>0){map.fitBounds(bounds);}",
+        "const marcadores = [];",
+        "function raioAtual(){const z=map.getZoom();return z>=15?3.0:(z>=13?2.0:1.3);}",
+        "const r0 = raioAtual();",
+        "for(let i=0;i<PONTOS.length;i++){const p=PONTOS[i];const parado=p[2]!=='#16a34a';",
+        "const m=L.circleMarker([p[0],p[1]],{renderer:renderer,radius:r0,fillColor:p[2],fillOpacity:1,stroke:parado,color:'#ffffff',weight:0.8}).addTo(map);",
+        "m.on('click',()=>{L.popup().setLatLng([p[0],p[1]]).setContent(",
+        "'<div style=\"color:#111827;font-size:13px;line-height:1.45;\"><b>Ref:</b> '+esc(p[3]||'-')+",
+        "'<br><b>Serial:</b> '+esc(p[4]||'Sem equipamento')+'<br><b>Status:</b> <b style=\"color:'+esc(p[2])+'\">'+esc(p[5])+'</b>'+",
+        "'<br><b>Data:</b> '+esc(p[6]||'Sem registro')+'<br><b>Ano/Dia:</b> '+esc(p[7])+' • '+esc(p[8])+'</div>').openOn(map);});",
+        "marcadores.push(m);}",
+        "map.on('zoomend',()=>{const nr=raioAtual();for(let i=0;i<marcadores.length;i++){marcadores[i].setRadius(nr);}});",
+        "</script></body></html>",
     ]
     return "".join(linhas)
 
@@ -1378,7 +1371,7 @@ else:
                 gmaps_key = st.secrets.get("google_maps", {}).get("api_key", "")
                 if gmaps_key:
                     components.html(
-                        renderizar_google_maps_html(pontos_filtrados, gmaps_key),
+                        renderizar_google_maps_html(pontos_filtrados, ""),
                         height=460,
                     )
                 else:
