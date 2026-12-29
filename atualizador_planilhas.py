@@ -734,8 +734,8 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
         ind["sem_equipamentos"],
     ]
     labels_status = [
-        "Comunicando (<=6h)",
-        "6h sem comunicar",
+        "Comunicando (<=48h)",
+        "<=6h sem comunicar",
         "Mais de 24h sem comunicar",
         "Nunca comunicou",
         "Sem equipamentos",
