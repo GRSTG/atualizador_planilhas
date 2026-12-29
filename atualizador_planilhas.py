@@ -1453,6 +1453,23 @@ else:
         st.divider()
         st.subheader("🗺️ Mapa de Pontos Geolocalizados (Google Maps)")
         pontos_mapa = extrair_pontos_mapa(df_planilha_inteira)
+        if sel != "Gerencial_de_Instalações":
+            df_gerencial = None
+            # Busca a planilha Gerencial_de_Instalações no dicionário de abas em memória
+            for _nome_var in ("planilhas", "abas", "dfs", "dados_planilhas"):
+                _obj = globals().get(_nome_var)
+                if isinstance(_obj, dict) and "Gerencial_de_Instalações" in _obj:
+                    df_gerencial = _obj["Gerencial_de_Instalações"]
+                    break
+        
+            if df_gerencial is not None and not df_gerencial.empty:
+                pontos_gerencial = extrair_pontos_mapa(df_gerencial)
+                if not pontos_gerencial.empty:
+                    pontos_mapa = pd.concat(
+                        [pontos_mapa, pontos_gerencial],
+                        ignore_index=True,
+                    ).drop_duplicates(subset=["referencia", "serial", "lat", "lon"], keep="first")
+
         if pontos_mapa.empty:
             st.info("Esta planilha não possui colunas válidas de Latitude e Longitude para exibir no mapa.")
         else:
