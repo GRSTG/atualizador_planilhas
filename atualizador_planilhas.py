@@ -557,18 +557,29 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str = "") -> s
     ]
     compacto.sort(key=lambda item: ordem_camada.get(item[2], 1))
     dados_json = json.dumps(compacto, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+
+    cdn_leaflet = "https://" + "unpkg.com" + "/leaflet@1.9.4/dist/"
+    css_leaflet = cdn_leaflet + "leaflet.css"
+    js_leaflet = cdn_leaflet + "leaflet.js"
+
+    esri_base = "https://" + "https://arcgisonline.com" + "/ArcGIS/rest/services/"
+    url_sat = esri_base + "World_Imagery/MapServer/tile/{z}/{y}/{x}"
+    url_rotulos = esri_base + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}"
+    url_lugares = esri_base + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
+    url_ruas = "https://" + "{s}.tile.openstreetmap.org" + "/{z}/{x}/{y}.png"
+
     linhas = [
         "<!DOCTYPE html><html lang='pt-BR'><head><meta charset='utf-8'/>",
-        "<link rel='stylesheet' href='https://unpkg.com>",
-        "<script src='https://unpkg.com'></script>",
+        "<link rel='stylesheet' href='" + css_leaflet + "'/>",
+        "<script src='" + js_leaflet + "'></script>",
         "<style>html,body,#gmap{margin:0;padding:0;width:100%;height:460px;background:#0b111e;font-family:Arial,sans-serif;}</style>",
         "</head><body><div id='gmap'></div><script>",
         "const PONTOS = " + dados_json + ";",
         "function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');}",
-        "const ruas = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});",
-        "const sat = L.tileLayer('https://arcgisonline.com{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'});",
-        "const rotulos = L.tileLayer('https://arcgisonline.com{z}/{y}/{x}',{maxZoom:19});",
-        "const lugares = L.tileLayer('https://arcgisonline.com{z}/{y}/{x}',{maxZoom:19});",
+        "const ruas = L.tileLayer('" + url_ruas + "',{maxZoom:19,attribution:'© OpenStreetMap'});",
+        "const sat = L.tileLayer('" + url_sat + "',{maxZoom:19,attribution:'© Esri'});",
+        "const rotulos = L.tileLayer('" + url_rotulos + "',{maxZoom:19});",
+        "const lugares = L.tileLayer('" + url_lugares + "',{maxZoom:19});",
         "const hibrido = L.layerGroup([sat, rotulos, lugares]);",
         "const map = L.map('gmap',{center:[-3.105,-60.015],zoom:12,preferCanvas:true,layers:[hibrido]});",
         "L.control.layers({'Satélite Híbrido (Gratuito)':hibrido,'Mapa de Ruas (Gratuito)':ruas}).addTo(map);",
@@ -591,7 +602,6 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str = "") -> s
         "</script></body></html>",
     ]
     return "".join(linhas)
-
 
 def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
     ind = calcular_indicadores_planilha(df)
