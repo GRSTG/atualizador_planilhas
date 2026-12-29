@@ -427,6 +427,8 @@ def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
             "referencia",
             "local da instalacao",
             "ref",
+        ],
+    )
     refs = df[col_ref].fillna("").astype(str).str.strip() if col_ref else pd.Series("", index=df.index)
 
     calendario = pd.date_range("2023-01-01", "2026-12-31", freq="D")
