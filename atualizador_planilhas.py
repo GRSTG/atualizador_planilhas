@@ -1617,7 +1617,7 @@ else:
                         height=460,
                     )
                 else:
-                    st.warning("Chave `[google_maps] api_key` não encontrada nos Secrets do Streamlit."
+                    st.warning("Chave `[google_maps] api_key` não encontrada nos Secrets do Streamlit.")
                                
                 if pesquisa_mapa.strip():
                     df_mapa_export = (
