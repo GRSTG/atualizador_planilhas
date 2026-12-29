@@ -389,8 +389,15 @@ def classificar_status_linhas(df: pd.DataFrame):
     status = status.mask(nunca_transm, STATUS_NUNCA)
     status = status.mask(sem_equip, STATUS_SEM_EQUIP)
     return status, dt_transm, texto_transm
-
-def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
+    
+def _extrair_datas_cadastro(df: pd.DataFrame) -> pd.Series:
+    col_cad = _encontrar_coluna(df, ["data de instalacao", "data cadastro", "data"])
+    if col_cad is None:
+        return pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
+    bruto = df[col_cad].fillna("").astype(str).str.strip()
+    return pd.to_datetime(bruto, dayfirst=True, errors="coerce")
+    
+def detalhar_todos_anos_mes_e_dias(df: pd.DataFrame) -> pd.DataFrame:
     status, dt_transm, _ = classificar_status_linhas(df)
     dt_ref = dt_transm.fillna(_extrair_datas_cadastro(df))
 
