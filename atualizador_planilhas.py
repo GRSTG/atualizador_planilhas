@@ -535,11 +535,10 @@ def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
 def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
     registros = pontos_df.head(3000).to_dict(orient="records")
     dados_json = json.dumps(registros, ensure_ascii=False).replace("</", "<\\/")
-    url_maps = (
-        "https://googleapis.com"
-        + quote(api_key)
-        + "&callback=initMap"
-    )
+   host = "maps" + ".googleapis" + ".com"
+    caminho = "/maps/api/js" + "?key="
+    url_maps = "https://" + host + caminho + quote(api_key) + "&callback=initMap"
+
     script_tag = '<script async defer src="' + url_maps + '"></script>'
     linhas = [
         "<!DOCTYPE html><html lang='pt-BR'><head><meta charset='utf-8'/>",
@@ -1270,12 +1269,12 @@ else:
                 st.info("Nenhuma transmissão encontrada no período do último mês.")
 
         st.divider()
-        st.subheader("🗺️ Mapa de Pontos Geolocalizados")
+                st.subheader("🗺️ Mapa de Pontos Geolocalizados (Google Maps)")
         pontos_mapa = extrair_pontos_mapa(df_planilha_inteira)
         if pontos_mapa.empty:
             st.info("Esta planilha não possui colunas válidas de Latitude e Longitude para exibir no mapa.")
         else:
-            cm_busca, cm_status = st.columns([5, 3])
+            cm_busca, cm_status, cm_ano = st.columns([5, 3, 2])
             pesquisa_mapa = cm_busca.text_input(
                 "🔎 Pesquisar no mapa (Referência, Serial, Rota, Data ou Coordenada):",
                 placeholder="Ex.: 292465, 2608568934917, Rede 95...",
@@ -1283,13 +1282,31 @@ else:
             )
             filtro_status = cm_status.selectbox(
                 "Filtrar status no mapa:",
-                ["Todos", "Com transmissão", "Nunca transmitiu", "Sem equipamentos"],
+                [
+                    "Todos",
+                    STATUS_COMUNICANDO,
+                    STATUS_SEM_6H,
+                    STATUS_SEM_24H,
+                    STATUS_NUNCA,
+                    STATUS_SEM_EQUIP,
+                ],
                 key=f"status_mapa_{sel}",
             )
+            anos_disponiveis = (
+                ["Todos"]
+                + sorted(
+                    [a for a in pontos_mapa["ano"].unique().tolist() if a != "Sem data"],
+                    reverse=True,
+                )
+                + (["Sem data"] if "Sem data" in pontos_mapa["ano"].values else [])
+            )
+            filtro_ano_mapa = cm_ano.selectbox("Ano:", anos_disponiveis, key=f"ano_mapa_{sel}")
 
             pontos_filtrados = pontos_mapa.copy()
             if filtro_status != "Todos":
                 pontos_filtrados = pontos_filtrados[pontos_filtrados["status"] == filtro_status]
+            if filtro_ano_mapa != "Todos":
+                pontos_filtrados = pontos_filtrados[pontos_filtrados["ano"] == filtro_ano_mapa]
             if pesquisa_mapa.strip():
                 termo = pesquisa_mapa.strip().lower()
                 mask_mapa = (
@@ -1297,6 +1314,8 @@ else:
                     | pontos_filtrados["serial"].str.lower().str.contains(termo, regex=False)
                     | pontos_filtrados["rota"].str.lower().str.contains(termo, regex=False)
                     | pontos_filtrados["ultima_data"].str.lower().str.contains(termo, regex=False)
+                    | pontos_filtrados["ano"].str.lower().str.contains(termo, regex=False)
+                    | pontos_filtrados["dia_mes"].str.lower().str.contains(termo, regex=False)
                     | pontos_filtrados["lat"].astype(str).str.contains(termo, regex=False)
                     | pontos_filtrados["lon"].astype(str).str.contains(termo, regex=False)
                 )
@@ -1304,11 +1323,27 @@ else:
 
             st.caption(
                 f"Exibindo **{fmt_br(len(pontos_filtrados))}** ponto(s) geolocalizado(s) • "
-                f"🟢 Com transmissão • 🔴 Nunca transmitiu • 🟡 Sem equipamentos"
+                f"🟢 Comunicando (<=6h) • 🔵 6h sem comunicar • 🟣 >24h sem comunicar • "
+                f"🔴 Nunca comunicou • ⚫ Sem equipamentos"
             )
+            with st.expander(
+                "📅 Detalhamento por ano e dia do mês (6h, >24h e Nunca comunicou)",
+                expanded=False,
+            ):
+                st.dataframe(indicadores["df_paradas_ano_dia"], use_container_width=True, hide_index=True)
+
             if pontos_filtrados.empty:
                 st.warning("Nenhum ponto encontrado no mapa para o filtro informado.")
             else:
+                gmaps_key = st.secrets.get("google_maps", {}).get("api_key", "")
+                if gmaps_key:
+                    components.html(
+                        renderizar_google_maps_html(pontos_filtrados, gmaps_key),
+                        height=460,
+                    )
+                else:
+                    st.warning("Chave `[google_maps] api_key` não encontrada nos Secrets do Streamlit.")
+
                 st.map(
                     pontos_filtrados,
                     latitude="lat",
