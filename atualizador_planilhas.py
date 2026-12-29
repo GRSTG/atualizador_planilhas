@@ -397,7 +397,7 @@ def _extrair_datas_cadastro(df: pd.DataFrame) -> pd.Series:
     bruto = df[col_cad].fillna("").astype(str).str.strip()
     return pd.to_datetime(bruto, dayfirst=True, errors="coerce")
     
-def detalhar_todos_anos_mes_e_dias(df: pd.DataFrame) -> pd.DataFrame:
+def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
     status, dt_transm, _ = classificar_status_linhas(df)
     dt_ref = dt_transm.fillna(_extrair_datas_cadastro(df))
 
