@@ -1508,7 +1508,8 @@ else:
                 f"🟢 Comunicando <=48h • 🔵 <=6h sem comunicar • 🟣 >=24h sem comunicar • "
                 f"🔴 Nunca comunicou • ⚫ Sem equipamentos"
             )
-           with st.expander(
+            
+            with st.expander(
                 "📅 Detalhamento completo por ano (2023 a 2026) e todos os dias do mês",
                 expanded=False,
             ):
