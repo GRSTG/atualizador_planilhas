@@ -1136,7 +1136,7 @@ else:
 
         st.divider()
         nome_exibicao = sel.replace(".csv", "")
-        st.subheader(f"📊 Gráfico em Pizza e Indicadores da Planilha Completa ({fmt_br(indicadores['total'])} registros)")
+        st.subheader(f"📊Indicadores de Transmissão ({fmt_br(indicadores['total'])} registros)")
 
         ci1, ci2, ci3, ci4 = st.columns(4)
         with ci1.container(border=True):
