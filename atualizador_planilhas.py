@@ -533,6 +533,13 @@ def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
         "df_paradas_ano_dia": detalhar_paradas_por_ano_dia(df),
     }
 def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
+    ordem_camada = {
+        "#16a34a": 0,
+        "#2563eb": 1,
+        "#a855f7": 2,
+        "#dc2626": 3,
+        "#111827": 4,
+    }
     colunas = ["lat", "lon", "cor", "referencia", "serial", "status", "ultima_data", "ano", "dia_mes"]
     compacto = [
         [
@@ -548,6 +555,7 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
         ]
         for r in pontos_df[colunas].itertuples(index=False)
     ]
+    compacto.sort(key=lambda item: ordem_camada.get(item[2], 1))
     dados_json = json.dumps(compacto, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     host = "maps" + ".googleapis" + ".com"
     caminho = "/maps/api/js" + "?key="
@@ -573,7 +581,7 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
         "const ne=proj.fromLatLngToDivPixel(map.getBounds().getNorthEast());const sw=proj.fromLatLngToDivPixel(map.getBounds().getSouthWest());",
         "this.canvas.style.left=sw.x+'px';this.canvas.style.top=ne.y+'px';",
         "const ctx=this.canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);",
-        "const r=map.getZoom()>=15?4.5:(map.getZoom()>=13?3.2:2.2);",
+        "const z=map.getZoom();const r=z>=15?3.0:(z>=13?2.0:1.3);",
         "for(let i=0;i<PONTOS.length;i++){const p=PONTOS[i];const px=proj.fromLatLngToDivPixel(new google.maps.LatLng(p[0],p[1]));",
         "const x=px.x-sw.x,y=px.y-ne.y;if(x<-6||y<-6||x>w+6||y>h+6)continue;",
         "ctx.fillStyle=p[2];ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}}",
@@ -581,7 +589,7 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
         "const camada=new CamadaPontos();camada.setMap(map);",
         "map.addListener('idle',()=>camada.draw());",
         "map.addListener('click',(ev)=>{const lat=ev.latLng.lat(),lng=ev.latLng.lng();let melhor=null,menor=0.0004;",
-        "for(let i=0;i<PONTOS.length;i++){const p=PONTOS[i];const d=Math.hypot(p[0]-lat,p[1]-lng);if(d<menor){menor=d;melhor=p;}}",
+        "for(let i=PONTOS.length-1;i>=0;i--){const p=PONTOS[i];const d=Math.hypot(p[0]-lat,p[1]-lng);if(d<menor){menor=d;melhor=p;}}",
         "if(melhor){info.setPosition({lat:melhor[0],lng:melhor[1]});",
         "info.setContent('<div style=\"color:#111827;font-size:13px;line-height:1.45;\"><b>Ref:</b> '+esc(melhor[3]||'-')+",
         "'<br><b>Serial:</b> '+esc(melhor[4]||'Sem equipamento')+'<br><b>Status:</b> <b style=\"color:'+esc(melhor[2])+'\">'+esc(melhor[5])+'</b>'+",
@@ -590,6 +598,7 @@ def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str) -> str:
         "</script>" + script_tag + "</body></html>",
     ]
     return "".join(linhas)
+
 
 def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
     ind = calcular_indicadores_planilha(df)
