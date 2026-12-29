@@ -1242,7 +1242,7 @@ else:
     c1, c2 = st.columns([8, 1])
     c1.markdown(
         f'<div class="header-int">💡 {TITULO}</div>'
-        f'<span style="color:#94a3b8;font-size:13px;"> Relatorio de Indicador e Consulta da Base telegestão • Conectado: '
+        f'<span style="color:#94a3b8;font-size:13px;"> Relatorio de Indicador e Consulta dos Pontos de telegestão • Conectado: '
         f'<b>{st.session_state.user}</b></span>',
         unsafe_allow_html=True,
     )
