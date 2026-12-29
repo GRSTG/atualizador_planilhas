@@ -1600,13 +1600,21 @@ else:
                 )
                 st.markdown("**Detalhamento diário**")
                 st.dataframe(df_det_com_total, use_container_width=True, hide_index=True)
-                st.download_button(
-                    "📥 Baixar detalhamento filtrado (.csv)",
-                    data=df_det_com_total.to_csv(index=False).encode("utf-8-sig"),
-                    file_name=f"detalhamento_{ano_det}_{mes_det}.csv",
-                    mime="text/csv",
-                                  )
-                
+                buf_det = io.BytesIO()
+                with pd.ExcelWriter(buf_det, engine="openpyxl") as writer:
+                    df_det_com_total.to_excel(writer, index=False, sheet_name="Detalhamento")
+                _, col_dl_det = st.columns([6, 2])
+                with col_dl_det:
+                    st.download_button(
+                        "📥 Baixar detalhamento filtrado (.xlsx)",
+                        data=buf_det.getvalue(),
+                        file_name=f"detalhamento_{ano_det}_{mes_det}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        use_container_width=True,
+                        key=f"dl_det_{sel}",
+                    )
+
+
             if pontos_filtrados.empty:
                 st.warning("Nenhum ponto encontrado no mapa para o filtro informado.")
             else:
