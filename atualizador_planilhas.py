@@ -1605,8 +1605,7 @@ else:
                     data=df_det_com_total.to_csv(index=False).encode("utf-8-sig"),
                     file_name=f"detalhamento_{ano_det}_{mes_det}.csv",
                     mime="text/csv",
-                )
- (Comunicando <=48h,<=6h sem comunicar,>=24h sem comunicar,Nunca comunicou e Sem equipamentos)",
+                    (Comunicando <=48h,<=6h sem comunicar,>=24h sem comunicar,Nunca comunicou e Sem equipamentos)",
                 expanded=False,
             ):
                 st.dataframe(indicadores["df_paradas_ano_dia"], use_container_width=True, hide_index=True)
