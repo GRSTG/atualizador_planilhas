@@ -1755,24 +1755,24 @@ else:
                 ]
                 if c in pontos_filtrados.columns
             ]
-            df_mapa_export = (
-                pontos_filtrados[cols_mapa_export]
-                .rename(
-                    columns={
-                        "referencia": "Referência",
-                        "serial": "Serial",
-                        "potencia": "Potência",
-                        "status": "Status",
-                        "ultima_data": "Data",
-                        "rota": "Rota",
-                        "logradouro": "Logradouro",
-                        "bairro": "Bairro",
-                        "lat": "Latitude",
-                        "lon": "Longitude",
-                    }
+                df_mapa_export = (
+                    pontos_filtrados[cols_mapa_export]
+                    .rename(
+                        columns={
+                            "referencia": "Referência",
+                            "serial": "Serial",
+                            "potencia": "Potência",
+                            "status": "Status",
+                            "ultima_data": "Data",
+                            "rota": "Rota",
+                            "logradouro": "Logradouro",
+                            "bairro": "Bairro",
+                            "lat": "Latitude",
+                            "lon": "Longitude",
+                        }
+                    )
                 )
-            )
-
+                st.dataframe(df_mapa_export, use_container_width=True, hide_index=True)
             
     if st.session_state.get("user") == "admin":
         st.divider()
