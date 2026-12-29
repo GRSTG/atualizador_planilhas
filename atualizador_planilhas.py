@@ -770,7 +770,7 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
         ax_status.text(0, 0.06, fmt_br(total_s), ha="center", va="center", color="#ffffff", fontsize=12.5, fontweight="bold")
         ax_status.text(0, -0.16, "pontos totais", ha="center", va="center", color="#94a3b8", fontsize=8)
         leg_s = [f"{l}: {fmt_br(v)} ({fmt_pct(v / total_s * 100)})" for l, v in zip(ls, vs)]
-       ax_status.legend(
+        ax_status.legend(
             wedges_s,
             leg_s,
             loc="center left",
@@ -779,6 +779,7 @@ def gerar_grafico_indicadores(df: pd.DataFrame, nome_planilha: str):
             labelcolor="#e2e8f0",
             fontsize=7.3,
         )
+
     ax_status.set_title("Status Geral (5 Faixas)", color="#f8fafc", fontsize=10.5, fontweight="bold", pad=6)
 
     cores_anos = ["#38bdf8", "#818cf8", "#a855f7", "#2563eb"]
