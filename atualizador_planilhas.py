@@ -1344,14 +1344,6 @@ else:
                 else:
                     st.warning("Chave `[google_maps] api_key` não encontrada nos Secrets do Streamlit.")
         
-                st.map(
-                    pontos_filtrados,
-                    latitude="lat",
-                    longitude="lon",
-                    color="cor",
-                    size=18,
-                    use_container_width=True,
-                )
                 if pesquisa_mapa.strip():
                     st.dataframe(
                         pontos_filtrados[["referencia", "serial", "status", "ultima_data", "rota", "lat", "lon"]]
