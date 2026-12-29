@@ -1617,10 +1617,10 @@ else:
                         height=460,
                     )
                 else:
-                    st.warning("Chave `[google_maps] api_key` não encontrada nos Secrets do Streamlit.")
-        
+                    st.warning("Chave `[google_maps] api_key` não encontrada nos Secrets do Streamlit."
+                               
                 if pesquisa_mapa.strip():
-                    st.dataframe(
+                    df_mapa_export = (
                         pontos_filtrados[["referencia", "serial", "status", "ultima_data", "rota", "lat", "lon"]]
                         .rename(
                             columns={
@@ -1633,10 +1633,28 @@ else:
                                 "lon": "Longitude",
                             }
                         )
-                        .head(200),
+                        .copy()
+                    )
+                    st.dataframe(
+                        df_mapa_export.head(200),
                         use_container_width=True,
                         hide_index=True,
                     )
+                    termo_arquivo = re.sub(r"[^a-zA-Z0-9_-]+", "_", pesquisa_mapa.strip()).strip("_").lower()
+                    nome_arquivo_mapa = f"mapa_{termo_arquivo}.xlsx" if termo_arquivo else "mapa_filtrado.xlsx"
+                    buf_mapa = io.BytesIO()
+                    with pd.ExcelWriter(buf_mapa, engine="openpyxl") as writer:
+                        df_mapa_export.to_excel(writer, index=False, sheet_name="Pontos")
+                    _, col_dl_mapa = st.columns([6, 2])
+                    with col_dl_mapa:
+                        st.download_button(
+                            "📥 Baixar filtrados (.xlsx)",
+                            data=buf_mapa.getvalue(),
+                            file_name=nome_arquivo_mapa,
+                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                            use_container_width=True,
+                            key=f"dl_mapa_{sel}",
+                        )
 
     if st.session_state.get("user") == "admin":
         st.divider()
