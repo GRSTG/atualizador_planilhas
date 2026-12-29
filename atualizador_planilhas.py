@@ -416,7 +416,17 @@ def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
     )
     com_ate_48h = (status == STATUS_COMUNICANDO) & (~mais_48h)
 
-    col_ref = _encontrar_coluna(df, ["referencia", "plaqueta atual", "local da instalacao"])
+    col_ref = _encontrar_coluna(
+        df,
+        [
+            "plaqueta atual",
+            "plaqueta",
+            "numero da plaqueta",
+            "numero_plaqueta",
+            "num_plaqueta",
+            "referencia",
+            "local da instalacao",
+            "ref",
     refs = df[col_ref].fillna("").astype(str).str.strip() if col_ref else pd.Series("", index=df.index)
 
     calendario = pd.date_range("2023-01-01", "2026-12-31", freq="D")
@@ -511,7 +521,17 @@ def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
         df,
         ["serial de cadastro", "numero de serie", "numero de serie atual", "numero serial", "serial"],
     )
-    col_ref = _encontrar_coluna(df, ["referencia", "plaqueta atual", "local da instalacao"])
+    col_ref = _encontrar_coluna(
+        df,
+        [
+            "plaqueta atual",
+            "plaqueta",
+            "numero da plaqueta",
+            "numero_plaqueta",
+            "num_plaqueta",
+            "referencia",
+            "local da instalacao",
+            "ref",
     col_rota = _encontrar_coluna(
         df,
         ["rota de cadastro (ref)", "rota de cadastro (ns)", "rota de cadastro", "concentrador"],
