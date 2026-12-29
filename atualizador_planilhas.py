@@ -347,7 +347,7 @@ def _converter_coordenada(serie: pd.Series, limite: float) -> pd.Series:
 
 STATUS_COMUNICANDO = "Comunicando nas últimas 48h"
 STATUS_SEM_6H = "Pararam de comunicar nas últimas 6h"
-STATUS_SEM_24H = "Pararam de comunicar nas últimas 24h"
+STATUS_SEM_24H = "Pararam de comunicar mais de 24h"
 STATUS_NUNCA = "Nunca comunicou"
 STATUS_SEM_EQUIP = "Sem equipamentos"
 
@@ -1484,11 +1484,11 @@ else:
         
             st.caption(
                 f"Exibindo **{fmt_br(len(pontos_filtrados))}** ponto(s) geolocalizado(s) • "
-                f"🟢 Comunicando (<=6h) • 🔵 6h sem comunicar • 🟣 >24h sem comunicar • "
+                f"🟢 Comunicando <=48h • 🔵 <=6h sem comunicar • 🟣 >=24h sem comunicar • "
                 f"🔴 Nunca comunicou • ⚫ Sem equipamentos"
             )
             with st.expander(
-                "📅 Detalhamento por ano e dia do mês (6h, >24h e Nunca comunicou)",
+                "📅 Detalhamento por ano e dia do mês (Comunicando <=48h,<=6h sem comunicar,>=24h sem comunicar,Nunca comunicou e Sem equipamentos)",
                 expanded=False,
             ):
                 st.dataframe(indicadores["df_paradas_ano_dia"], use_container_width=True, hide_index=True)
