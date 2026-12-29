@@ -1790,13 +1790,13 @@ else:
     _, _col_btn_dl = st.columns([4, 1])
     with _col_btn_dl:
     st.download_button(
-        label="Baixar planilha (.xlsx)",
-        data=_buffer_xlsx.getvalue(),
-        file_name=_nome_arquivo,
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        use_container_width=True,
-    )
-    
+    label="Baixar planilha (.xlsx)",
+    data=_buffer_xlsx.getvalue(),
+    file_name=_nome_arquivo,
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    use_container_width=True,
+)
+
     
 
     if st.session_state.get("user") == "admin":
