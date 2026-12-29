@@ -1737,42 +1737,41 @@ else:
                     )
                 else:
                     st.warning("Chave `[google_maps] api_key` não encontrada nos Secrets do Streamlit.")
-
-                    if pesquisa_mapa.strip():
-            cols_mapa_export = [
-                c
-                for c in [
-                    "referencia",
-                    "serial",
-                    "potencia",
-                    "status",
-                    "ultima_data",
-                    "rota",
-                    "logradouro",
-                    "bairro",
-                    "lat",
-                    "lon",
-                ]
-                if c in pontos_filtrados.columns
+    if pesquisa_mapa.strip():
+        cols_mapa_export = [
+            c
+            for c in [
+                "referencia",
+                "serial",
+                "potencia",
+                "status",
+                "ultima_data",
+                "rota",
+                "logradouro",
+                "bairro",
+                "lat",
+                "lon",
             ]
-            df_mapa_export = (
-                pontos_filtrados[cols_mapa_export]
-                .rename(
-                    columns={
-                        "referencia": "Referência",
-                        "serial": "Serial",
-                        "potencia": "Potência",
-                        "status": "Status",
-                        "ultima_data": "Data",
-                        "rota": "Rota",
-                        "logradouro": "Logradouro",
-                        "bairro": "Bairro",
-                        "lat": "Latitude",
-                        "lon": "Longitude",
-                    }
-                )
+    if c in pontos_filtrados.columns
+        ]
+        df_mapa_export = (
+            pontos_filtrados[cols_mapa_export]
+            .rename(
+                columns={
+                    "referencia": "Referência",
+                    "serial": "Serial",
+                    "potencia": "Potência",
+                    "status": "Status",
+                    "ultima_data": "Data",
+                    "rota": "Rota",
+                    "logradouro": "Logradouro",
+                    "bairro": "Bairro",
+                    "lat": "Latitude",
+                    "lon": "Longitude",
+                }
             )
-            st.dataframe(df_mapa_export, use_container_width=True, hide_index=True)
+        )
+        st.dataframe(df_mapa_export, use_container_width=True, hide_index=True)
             
     if st.session_state.get("user") == "admin":
         st.divider()
