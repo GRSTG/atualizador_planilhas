@@ -345,9 +345,9 @@ def _converter_coordenada(serie: pd.Series, limite: float) -> pd.Series:
     return num.where((num.abs() <= limite) & (num != 0))
 
 
-STATUS_COMUNICANDO = "Comunicando"
-STATUS_SEM_6H = "6h sem comunicar"
-STATUS_SEM_24H = "Mais de 24h sem comunicar"
+STATUS_COMUNICANDO = "Comunicando nas últimas 48h"
+STATUS_SEM_6H = "Pararam de comunicar nas últimas 6h"
+STATUS_SEM_24H = "Pararam de comunicar nas últimas 24h"
 STATUS_NUNCA = "Nunca comunicou"
 STATUS_SEM_EQUIP = "Sem equipamentos"
 
@@ -358,7 +358,6 @@ MAPA_CORES_STATUS = {
     STATUS_NUNCA: "#dc2626",
     STATUS_SEM_EQUIP: "#111827",
 }
-
 
 def classificar_status_linhas(df: pd.DataFrame):
     col_serial = _encontrar_coluna(
@@ -381,92 +380,73 @@ def classificar_status_linhas(df: pd.DataFrame):
         texto_norm.str.contains("nunca transmit", na=False)
         | (dt_transm.isna() & (texto_norm == ""))
     )
-    sem_24h = (~sem_equip) & (~nunca_transm) & dt_transm.notna() & (horas > 24.0)
-    sem_6h = (~sem_equip) & (~nunca_transm) & dt_transm.notna() & (horas > 6.0) & (horas <= 24.0)
+    parou_24h = (~sem_equip) & (~nunca_transm) & dt_transm.notna() & (horas > 24.0) & (horas <= 48.0)
+    parou_6h = (~sem_equip) & (~nunca_transm) & dt_transm.notna() & (horas > 6.0) & (horas <= 24.0)
 
     status = pd.Series(STATUS_COMUNICANDO, index=df.index)
-    status = status.mask(sem_6h, STATUS_SEM_6H)
-    status = status.mask(sem_24h, STATUS_SEM_24H)
+    status = status.mask(parou_6h, STATUS_SEM_6H)
+    status = status.mask(parou_24h, STATUS_SEM_24H)
     status = status.mask(nunca_transm, STATUS_NUNCA)
     status = status.mask(sem_equip, STATUS_SEM_EQUIP)
     return status, dt_transm, texto_transm
 
-
-def _extrair_datas_cadastro(df: pd.DataFrame) -> pd.Series:
-    col_cad = _encontrar_coluna(df, ["data de instalacao", "data cadastro", "data"])
-    if col_cad is None:
-        return pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
-    bruto = df[col_cad].fillna("").astype(str).str.strip()
-    return pd.to_datetime(bruto, dayfirst=True, errors="coerce")
-
-
-def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
-    col_lat = _encontrar_coluna(df, ["latitude", "lat"])
-    col_lon = _encontrar_coluna(df, ["longitude", "long", "lon", "lng"])
-    colunas = ["lat", "lon", "status", "cor", "referencia", "serial", "ultima_data", "rota", "ano", "dia_mes"]
-    if col_lat is None or col_lon is None:
-        return pd.DataFrame(columns=colunas)
-
-    lat = _converter_coordenada(df[col_lat], 90.0)
-    lon = _converter_coordenada(df[col_lon], 180.0)
-    validos = lat.notna() & lon.notna()
-    if not validos.any():
-        return pd.DataFrame(columns=colunas)
-
-    col_serial = _encontrar_coluna(
-        df,
-        ["serial de cadastro", "numero de serie", "numero de serie atual", "numero serial", "serial"],
-    )
-    col_ref = _encontrar_coluna(df, ["referencia", "plaqueta atual", "local da instalacao"])
-    col_rota = _encontrar_coluna(df, ["rota de cadastro (ref)", "rota de cadastro (ns)", "rota de cadastro", "concentrador"])
-
-    status, dt_transm, texto_transm = classificar_status_linhas(df)
-    dt_ref = dt_transm.fillna(_extrair_datas_cadastro(df))
-    seriais = df[col_serial].apply(limpar_numero_serie_valor) if col_serial is not None else pd.Series("", index=df.index)
-
-    pontos = pd.DataFrame({
-        "lat": lat[validos].astype(float),
-        "lon": lon[validos].astype(float),
-        "status": status[validos],
-        "cor": status[validos].map(MAPA_CORES_STATUS),
-        "referencia": df.loc[validos, col_ref].astype(str) if col_ref else "",
-        "serial": seriais[validos],
-        "ultima_data": texto_transm[validos],
-        "rota": df.loc[validos, col_rota].astype(str) if col_rota else "",
-        "ano": dt_ref[validos].dt.year.fillna(0).astype(int).astype(str).replace("0", "Sem data"),
-        "dia_mes": dt_ref[validos].dt.strftime("%d/%m").fillna("Sem data"),
-    })
-    return pontos.reset_index(drop=True)
-
-def detalhar_paradas_por_ano_dia(df: pd.DataFrame) -> pd.DataFrame:
+def detalhar_todos_anos_e_dias(df: pd.DataFrame) -> pd.DataFrame:
     status, dt_transm, _ = classificar_status_linhas(df)
     dt_ref = dt_transm.fillna(_extrair_datas_cadastro(df))
+
     col_ref = _encontrar_coluna(df, ["referencia", "plaqueta atual", "local da instalacao"])
     refs = df[col_ref].fillna("").astype(str).str.strip() if col_ref else pd.Series("", index=df.index)
 
-    alvo = status.isin([STATUS_SEM_6H, STATUS_SEM_24H, STATUS_NUNCA])
-    if not alvo.any():
-        return pd.DataFrame(columns=["Ano", "Dia/Mês", "6h sem comunicar", "Mais de 24h sem comunicar", "Nunca comunicou", "Pontos"])
+    calendario = pd.date_range("2023-01-01", "2026-12-31", freq="D")
+    grade = pd.DataFrame({
+        "chave_data": calendario.strftime("%Y-%m-%d"),
+        "Ano": calendario.year.astype(str),
+        "Mês": calendario.strftime("%m/%Y"),
+        "Dia/Mês": calendario.strftime("%d/%m"),
+    })
 
     base = pd.DataFrame({
-        "Ano": dt_ref[alvo].dt.year.fillna(0).astype(int).astype(str).replace("0", "Sem data"),
-        "Dia/Mês": dt_ref[alvo].dt.strftime("%d/%m").fillna("Sem data"),
-        "status": status[alvo],
-        "ref": refs[alvo],
+        "chave_data": dt_ref.dt.strftime("%Y-%m-%d").fillna("Sem data"),
+        "status": status,
+        "ref": refs,
     })
-    linhas = []
-    for (ano, dia_mes), grupo in base.groupby(["Ano", "Dia/Mês"], sort=True):
-        amostra = [r for r in grupo["ref"].tolist() if r][:8]
-        linhas.append({
-            "Ano": ano,
-            "Dia/Mês": dia_mes,
-            "6h sem comunicar": int((grupo["status"] == STATUS_SEM_6H).sum()),
-            "Mais de 24h sem comunicar": int((grupo["status"] == STATUS_SEM_24H).sum()),
-            "Nunca comunicou": int((grupo["status"] == STATUS_NUNCA).sum()),
-            "Pontos": ", ".join(amostra) if amostra else "Sem referência",
-        })
-    return pd.DataFrame(linhas).sort_values(by=["Ano", "Dia/Mês"], ascending=[False, False]).reset_index(drop=True)
 
+    linhas_agrup = []
+    for chave_data, grupo in base.groupby("chave_data", sort=False):
+        refs_validas = [r for r in grupo["ref"].tolist() if r]
+        linhas_agrup.append({
+            "chave_data": chave_data,
+            "Comunicando 48h": int((grupo["status"] == STATUS_COMUNICANDO).sum()),
+            "Pararam 6h": int((grupo["status"] == STATUS_SEM_6H).sum()),
+            "Pararam 24h": int((grupo["status"] == STATUS_SEM_24H).sum()),
+            "Nunca comunicou": int((grupo["status"] == STATUS_NUNCA).sum()),
+            "Sem equipamentos": int((grupo["status"] == STATUS_SEM_EQUIP).sum()),
+            "Total do dia": int(len(grupo)),
+            "Pontos": ", ".join(refs_validas),
+        })
+
+    df_agrup = pd.DataFrame(linhas_agrup)
+    completo = grade.merge(df_agrup, on="chave_data", how="left")
+    cols_num = [
+        "Comunicando 48h",
+        "Pararam 6h",
+        "Pararam 24h",
+        "Nunca comunicou",
+        "Sem equipamentos",
+        "Total do dia",
+    ]
+    for col in cols_num:
+        completo[col] = completo[col].fillna(0).astype(int)
+    completo["Pontos"] = completo["Pontos"].fillna("")
+
+    sem_data = df_agrup[df_agrup["chave_data"] == "Sem data"].copy()
+    if not sem_data.empty:
+        sem_data["Ano"] = "Sem data"
+        sem_data["Mês"] = "Sem data"
+        sem_data["Dia/Mês"] = "Sem data"
+        completo = pd.concat([completo, sem_data[completo.columns]], ignore_index=True)
+
+    return completo.drop(columns=["chave_data"])
 
 def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
     total = len(df)
@@ -530,7 +510,7 @@ def calcular_indicadores_planilha(df: pd.DataFrame) -> dict:
         "pct_ultimo_mes": pct_ultimo_mes,
         "periodo_ultimo_mes": periodo_ultimo_mes,
         "df_ultimo_mes": df_ultimo_mes,
-        "df_paradas_ano_dia": detalhar_paradas_por_ano_dia(df),
+        "df_paradas_ano_dia": detalhar_todos_anos_e_dias(df),
     }
 def renderizar_google_maps_html(pontos_df: pd.DataFrame, api_key: str = "") -> str:
     ordem_camada = {
