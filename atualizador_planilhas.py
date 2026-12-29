@@ -532,9 +532,13 @@ def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
             "referencia",
             "local da instalacao",
             "ref",
+        ],
+    )
     col_rota = _encontrar_coluna(
         df,
         ["rota de cadastro (ref)", "rota de cadastro (ns)", "rota de cadastro", "concentrador"],
+    )
+
     )
 
     status, dt_transm, texto_transm = classificar_status_linhas(df)
