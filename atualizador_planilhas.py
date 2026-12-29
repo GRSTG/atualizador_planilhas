@@ -538,8 +538,18 @@ def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
     )
     col_rota = _encontrar_coluna(
         df,
-        ["rota de cadastro (ref)", "rota de cadastro (ns)", "rota de cadastro", "concentrador"],
+        [
+            "rede",
+            "rota de cadastro (ref)",
+            "rota de cadastro (ns)",
+            "rota de cadastro",
+            "concentrador",
+        ],
     )
+    col_potencia = _encontrar_coluna(df, ["potencia", "potência"])
+    col_logradouro = _encontrar_coluna(df, ["logradouro", "endereco", "endereço", "rua"])
+    col_bairro = _encontrar_coluna(df, ["bairro"])
+
 
     status, dt_transm, texto_transm = classificar_status_linhas(df)
     dt_ref = dt_transm.fillna(_extrair_datas_cadastro(df))
@@ -558,6 +568,22 @@ def extrair_pontos_mapa(df: pd.DataFrame) -> pd.DataFrame:
         "serial": seriais[validos],
         "ultima_data": texto_transm[validos],
         "rota": df.loc[validos, col_rota].astype(str) if col_rota else "",
+        "potencia": (
+            df.loc[validos, col_potencia].fillna("").astype(str).str.strip()
+            if col_potencia is not None
+            else ""
+        ),
+        "logradouro": (
+            df.loc[validos, col_logradouro].fillna("").astype(str).str.strip()
+            if col_logradouro is not None
+            else ""
+        ),
+        "bairro": (
+            df.loc[validos, col_bairro].fillna("").astype(str).str.strip()
+            if col_bairro is not None
+            else ""
+        ),
+
         "ano": dt_ref[validos].dt.year.fillna(0).astype(int).astype(str).replace("0", "Sem data"),
         "dia_mes": dt_ref[validos].dt.strftime("%d/%m").fillna("Sem data"),
     })
@@ -1558,6 +1584,9 @@ else:
                     | pontos_filtrados["rota"].str.lower().str.contains(termo, regex=False)
                     | pontos_filtrados["ultima_data"].str.lower().str.contains(termo, regex=False)
                     | pontos_filtrados["ano"].str.lower().str.contains(termo, regex=False)
+                    | pontos_filtrados["potencia"].fillna("").astype(str).str.lower().str.contains(termo, regex=False)
+                    | pontos_filtrados["logradouro"].fillna("").astype(str).str.lower().str.contains(termo, regex=False)
+                    | pontos_filtrados["bairro"].fillna("").astype(str).str.lower().str.contains(termo, regex=False)
                     | pontos_filtrados["dia_mes"].str.lower().str.contains(termo, regex=False)
                     | pontos_filtrados["lat"].astype(str).str.contains(termo, regex=False)
                     | pontos_filtrados["lon"].astype(str).str.contains(termo, regex=False)
